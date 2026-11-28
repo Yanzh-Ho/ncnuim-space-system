@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}課程排課｜IM Space{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head" style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px">
+<div>
 	<div class="eyebrow">Course</div>
 	{% if user.role == 'admin' %}
 		<h1>全部課程</h1>
@@ -10,6 +11,8 @@
 		<h1>我的課程</h1>
 		<p>{{ user.name }}，你這學期共有 {{ courses | length }} 堂課</p>
 	{% endif %}
+</div>
+	<a class="btn" href="/course/new">＋ 新增課程</a>
 </div>
 
 <div class="card flush">
@@ -22,6 +25,7 @@
 				<th>時間</th>
 				<th>教室</th>
 				<th>年級</th>
+				<th style="text-align:right">操作</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -33,9 +37,16 @@
 				<td>{{ c.start_time.strftime('%H:%M') }} – {{ c.end_time.strftime('%H:%M') }}</td>
 				<td>{{ c.room_code or '—' }}</td>
 				<td><span class="badge muted">{{ c.grade or '—' }}</span></td>
+				<td style="text-align:right; white-space:nowrap">
+					<a class="btn ghost sm" href="/course/edit/{{ c.cid }}">編輯</a>
+					<form class="inline" method="post" action="/course/delete/{{ c.cid }}"
+						onsubmit="return confirm('確定刪除「{{ c.title }}」？')">
+						<button class="btn red sm">刪除</button>
+					</form>
+				</td>
 			</tr>
 		{% else %}
-			<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:40px">目前沒有課程</td></tr>
+			<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:40px">目前沒有課程</td></tr>
 		{% endfor %}
 		</tbody>
 	</table>
