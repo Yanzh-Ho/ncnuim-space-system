@@ -86,6 +86,16 @@ def conflictMsg(x):
 		f"{x['start_time'].strftime('%H:%M')}–{x['end_time'].strftime('%H:%M')}）在 {x['room_code']} 衝堂")
 
 
+# 這堂課有沒有「蓋住」某一節（課表要放哪幾格、拖曳時算節數都用它）
+def covers(c, st, ed):
+	return c["start_time"] <= time.fromisoformat(st) and c["end_time"] >= time.fromisoformat(ed)
+
+
+# 這堂課總共上幾節（例如 e～g = 3 節）
+def spanOf(c):
+	return len([1 for code, st, ed in PERIODS if covers(c, st, ed)])
+
+
 # 顯示表單頁（新增、編輯、輸入錯誤時都用這個）
 def showForm(request, user, c, teachers, msg=None):
 	return templates.TemplateResponse(name="course/form.html", request=request,
@@ -243,8 +253,7 @@ async def timetable(request: Request, teacher: str = "", grade: str = "",
 	grid = {code: {d: [] for d in range(1, 8)} for code in CODES}
 	for c in courses:
 		for code, st, ed in PERIODS:
-			# 這堂課有「蓋住」這一節 → 放進這格
-			if c["start_time"] <= time.fromisoformat(st) and c["end_time"] >= time.fromisoformat(ed):
+			if covers(c, st, ed):      # 這堂課有「蓋住」這一節 → 放進這格
 				grid[code][c["weekday"]].append(c)
 
 	# 同一格裡，有兩堂課用同一間教室 → 衝堂，標紅
@@ -259,3 +268,33 @@ async def timetable(request: Request, teacher: str = "", grade: str = "",
 		context={"user": user, "grid": grid, "clash": clash, "periods": PERIODS, "week": WEEK,
 			"teachers": await getTeachers(db), "grades": GRADES, "teacher": teacher, "grade": grade,
 			"count": len(courses)})
+
+
+# ───────── 7 課表拖曳改時間 ─────────
+# 網頁用 JavaScript 的 fetch() 呼叫這裡，所以回傳 JSON（不是網頁）
+# 網頁只告訴我們「拖到星期幾、哪一節」，節數和結束時間由伺服器自己算，不相信前端
+@router.post("/move/{cid}")
+async def moveCourse(cid: int, weekday: int = Form(...), start_period: str = Form(...),
+		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+
+	c = await getCourse(db, cid, user)             # 老師拖別人的課 → 找不到
+	if c is None:
+		return {"ok": False, "msg": "找不到這堂課，或不是你的課"}
+	if start_period not in CODES or not 1 <= weekday <= 7:
+		return {"ok": False, "msg": "放的位置不正確"}
+
+	span = spanOf(c)                               # 原本上幾節，移動後維持一樣
+	i = CODES.index(start_period)                  # 新的開始是第幾節
+	j = i + span - 1                               # 新的結束是第幾節
+	if span == 0 or j >= len(CODES):
+		return {"ok": False, "msg": f"「{c['title']}」有 {span} 節，從 {start_period} 開始會超過最後一節，放不下"}
+
+	start_time, end_time = PSTART[start_period], PEND[CODES[j]]
+
+	clash = await findConflict(db, c["room_code"], weekday, start_time, end_time, cid)
+	if clash:
+		return {"ok": False, "msg": conflictMsg(clash)}
+
+	await db.execute("UPDATE courses SET weekday = %s, start_time = %s, end_time = %s WHERE cid = %s;",
+		(weekday, start_time, end_time, cid))
+	return {"ok": True}
