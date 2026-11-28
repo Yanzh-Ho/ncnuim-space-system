@@ -34,14 +34,23 @@
 			{% endfor %}
 		</select>
 
+		{# 用節次選時間：存進資料庫時再換成 13:30 這種時間 #}
 		<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px">
 			<div>
-				<label>開始時間</label>
-				<input type="time" name="start_time" value="{{ c.start_time if c else '' }}" required>
+				<label>開始節次</label>
+				<select name="start_period" required>
+					{% for code, st, ed in periods %}
+					<option value="{{ code }}" {{ 'selected' if c and c.start_time == st }}>{{ code }}（{{ st }}–{{ ed }}）</option>
+					{% endfor %}
+				</select>
 			</div>
 			<div>
-				<label>結束時間</label>
-				<input type="time" name="end_time" value="{{ c.end_time if c else '' }}" required>
+				<label>結束節次</label>
+				<select name="end_period" required>
+					{% for code, st, ed in periods %}
+					<option value="{{ code }}" {{ 'selected' if c and c.end_time == ed }}>{{ code }}（{{ st }}–{{ ed }}）</option>
+					{% endfor %}
+				</select>
 			</div>
 		</div>
 

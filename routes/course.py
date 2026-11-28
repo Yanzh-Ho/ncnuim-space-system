@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+from datetime import time
 from db import getDB
 from auth import chkLogin
 
@@ -13,6 +14,19 @@ WEEK = ["", "一", "二", "三", "四", "五", "六", "日"]
 
 # 年級選項（跟 30_course.sql 裡的資料一致）
 GRADES = ["大一", "大二", "大三", "大四", "碩班"]
+
+# 暨大節次表：(節次代號, 開始, 結束)
+PERIODS = [
+	("x", "06:10", "07:00"), ("y", "07:10", "08:00"),
+	("a", "08:10", "09:00"), ("b", "09:10", "10:00"), ("c", "10:10", "11:00"), ("d", "11:10", "12:00"),
+	("z", "12:10", "13:00"),
+	("e", "13:30", "14:20"), ("f", "14:30", "15:20"), ("g", "15:30", "16:20"), ("h", "16:30", "17:20"),
+	("i", "17:30", "18:20"), ("j", "18:30", "19:20"), ("k", "19:30", "20:20"), ("l", "20:30", "21:20"),
+	("m", "21:30", "22:20"),
+]
+CODES = [p[0] for p in PERIODS]            # ["x", "y", "a", ...]，用來查第幾節
+PSTART = {p[0]: p[1] for p in PERIODS}     # {"e": "13:30", ...} 節次 → 開始時間
+PEND = {p[0]: p[2] for p in PERIODS}       # {"g": "16:20", ...} 節次 → 結束時間
 
 
 # 課程清單：老師只看自己的課，管理員看全部
@@ -75,7 +89,8 @@ def conflictMsg(x):
 # 顯示表單頁（新增、編輯、輸入錯誤時都用這個）
 def showForm(request, user, c, teachers, msg=None):
 	return templates.TemplateResponse(name="course/form.html", request=request,
-		context={"user": user, "c": c, "week": WEEK, "grades": GRADES, "teachers": teachers, "msg": msg})
+		context={"user": user, "c": c, "week": WEEK, "grades": GRADES, "teachers": teachers,
+			"periods": PERIODS, "msg": msg})
 
 
 # ───────── 3-1 新增課程：顯示空白表單 ─────────
@@ -89,7 +104,7 @@ async def newForm(request: Request, db=Depends(getDB), user=Depends(chkLogin("te
 @router.post("/new")
 async def addCourse(request: Request,
 		title: str = Form(...), weekday: int = Form(...),
-		start_time: str = Form(...), end_time: str = Form(...),
+		start_period: str = Form(...), end_period: str = Form(...),
 		room_code: str = Form(""), grade: str = Form(""), teacher: str = Form(""),
 		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
 
@@ -97,11 +112,14 @@ async def addCourse(request: Request,
 	if user["role"] == "teacher":
 		teacher = user["id"]
 
-	# 檢查：結束時間要晚於開始時間（"13:30" 這種格式可以直接比大小）
-	if end_time <= start_time:
+	# 節次 → 時間（例如 e～g → 13:30～16:20）
+	start_time, end_time = PSTART[start_period], PEND[end_period]
+
+	# 檢查：結束節次不能比開始節次早（用它們在 CODES 裡的位置比）
+	if CODES.index(end_period) < CODES.index(start_period):
 		c = {"title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), "結束時間必須晚於開始時間")
+		return showForm(request, user, c, await getTeachers(db), "結束節次不能比開始節次早")
 
 	# 衝堂檢查：撞到別堂課就擋下來
 	clash = await findConflict(db, room_code, weekday, start_time, end_time)
@@ -133,7 +151,7 @@ async def editForm(request: Request, cid: int, db=Depends(getDB), user=Depends(c
 @router.post("/edit/{cid}")
 async def saveCourse(request: Request, cid: int,
 		title: str = Form(...), weekday: int = Form(...),
-		start_time: str = Form(...), end_time: str = Form(...),
+		start_period: str = Form(...), end_period: str = Form(...),
 		room_code: str = Form(""), grade: str = Form(""), teacher: str = Form(""),
 		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
 
@@ -144,10 +162,12 @@ async def saveCourse(request: Request, cid: int,
 	if user["role"] == "teacher":                 # 老師不能把課改到別人名下
 		teacher = user["id"]
 
-	if end_time <= start_time:
+	start_time, end_time = PSTART[start_period], PEND[end_period]
+
+	if CODES.index(end_period) < CODES.index(start_period):
 		c = {"cid": cid, "title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), "結束時間必須晚於開始時間")
+		return showForm(request, user, c, await getTeachers(db), "結束節次不能比開始節次早")
 
 	# 衝堂檢查（排除自己這堂課）
 	clash = await findConflict(db, room_code, weekday, start_time, end_time, cid)
@@ -197,3 +217,45 @@ async def conflictList(request: Request, db=Depends(getDB), user=Depends(chkLogi
 	conflicts = await cur.fetchall()
 	return templates.TemplateResponse(name="course/conflicts.html", request=request,
 		context={"user": user, "conflicts": conflicts, "week": WEEK})
+
+
+# ───────── 5 課表（跟學校選課系統一樣的格子）─────────
+# 網址可以帶篩選：/course/timetable?teacher=t13 或 ?grade=大三（只有管理員能選）
+@router.get("/timetable")
+async def timetable(request: Request, teacher: str = "", grade: str = "",
+		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+
+	if user["role"] == "teacher":       # 老師只能看自己的課表
+		teacher, grade = user["id"], ""
+
+	sql = "SELECT c.*, u.name AS teacher_name FROM courses c JOIN users u ON c.teacher = u.id WHERE true"
+	params = []
+	if teacher:
+		sql += " AND c.teacher = %s"
+		params.append(teacher)
+	if grade:
+		sql += " AND c.grade = %s"
+		params.append(grade)
+	cur = await db.execute(sql + " ORDER BY c.start_time;", params)
+	courses = await cur.fetchall()
+
+	# 做一張空表格：grid["e"][5] = 星期五 e 節的課（一格可能有好幾堂）
+	grid = {code: {d: [] for d in range(1, 8)} for code in CODES}
+	for c in courses:
+		for code, st, ed in PERIODS:
+			# 這堂課有「蓋住」這一節 → 放進這格
+			if c["start_time"] <= time.fromisoformat(st) and c["end_time"] >= time.fromisoformat(ed):
+				grid[code][c["weekday"]].append(c)
+
+	# 同一格裡，有兩堂課用同一間教室 → 衝堂，標紅
+	clash = set()
+	for code in CODES:
+		for d in range(1, 8):
+			rooms = [c["room_code"] for c in grid[code][d] if c["room_code"]]
+			if len(rooms) != len(set(rooms)):
+				clash.add(f"{code}{d}")
+
+	return templates.TemplateResponse(name="course/timetable.html", request=request,
+		context={"user": user, "grid": grid, "clash": clash, "periods": PERIODS, "week": WEEK,
+			"teachers": await getTeachers(db), "grades": GRADES, "teacher": teacher, "grade": grade,
+			"count": len(courses)})

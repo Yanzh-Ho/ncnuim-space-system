@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}課表｜IM Space{% endblock %}
+{% block content %}
+<style>
+	.tt { table-layout: fixed; width: 100%; font-size: 13px; }
+	.tt th, .tt td { text-align: center; border: 1px solid var(--line); padding: 6px 4px; vertical-align: middle; }
+	.tt .p { width: 48px; font-weight: 600; }
+	.tt .t { width: 64px; color: var(--muted); line-height: 1.5; }
+	.tt .lesson { display: block; padding: 4px; border-radius: 8px; background: rgba(20, 94, 158, .08);
+		color: var(--ink); line-height: 1.5; margin: 2px 0; }
+	.tt .lesson:hover { background: rgba(20, 94, 158, .18); text-decoration: none; }
+	.tt .lesson b { color: var(--primary); }
+	.tt td.clash { background: var(--danger-soft); }
+	.tt td.clash .lesson b { color: var(--danger); }
+</style>
+
+<div class="page-head">
+	<div class="eyebrow">Course</div>
+	<h1>{{ '我的課表' if user.role == 'teacher' else '課表' }}</h1>
+	<p>共 {{ count }} 堂課 ｜ <a href="/course/">← 回課程清單</a></p>
+</div>
+
+{# 管理員才有篩選：選了就自動重新整理（GET 表單，條件會出現在網址上） #}
+{% if user.role == 'admin' %}
+<form method="get" class="form" style="display:flex; gap:12px; margin-bottom:20px; max-width:560px">
+	<select name="teacher" onchange="this.form.submit()">
+		<option value="">全部老師</option>
+		{% for t in teachers %}
+		<option value="{{ t.id }}" {{ 'selected' if teacher == t.id }}>{{ t.name }}</option>
+		{% endfor %}
+	</select>
+	<select name="grade" onchange="this.form.submit()">
+		<option value="">全部年級</option>
+		{% for g in grades %}
+		<option value="{{ g }}" {{ 'selected' if grade == g }}>{{ g }}</option>
+		{% endfor %}
+	</select>
+</form>
+{% endif %}
+
+<div class="card flush" style="overflow-x:auto">
+	<table class="tt">
+		<thead>
+			<tr>
+				<th class="p">節次</th>
+				<th class="t">時間</th>
+				{% for d in range(1, 8) %}<th>{{ week[d] }}</th>{% endfor %}
+			</tr>
+		</thead>
+		<tbody>
+		{% for code, st, ed in periods %}
+			<tr>
+				<td class="p">{{ code }}</td>
+				<td class="t">{{ st }}<br>{{ ed }}</td>
+				{% for d in range(1, 8) %}
+				<td class="{{ 'clash' if (code ~ d) in clash }}">
+					{% for c in grid[code][d] %}
+					<a class="lesson" href="/course/edit/{{ c.cid }}" title="點一下編輯">
+						<b>{{ c.title }}</b><br>{{ c.teacher_name }}<br>{{ c.room_code or '' }}
+					</a>
+					{% endfor %}
+				</td>
+				{% endfor %}
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+</div>
+<p style="color:var(--muted); font-size:13px; margin-top:12px">紅色格子 = 同一節有兩堂課用同一間教室（衝堂）。點課程可以直接編輯。</p>
+{% endblock %}
