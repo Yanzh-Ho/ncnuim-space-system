@@ -49,6 +49,29 @@ async def getCourse(db, cid, user):
 	return await cur.fetchone()
 
 
+# 衝堂檢查：找「同教室、同一天、時間重疊」的另一堂課（沒有就回傳 None）
+# 時間重疊的判斷：A 開始 < B 結束  而且  B 開始 < A 結束
+# exclude_cid：編輯時要排除「自己這堂課」，不然一定會跟自己衝堂
+async def findConflict(db, room_code, weekday, start_time, end_time, exclude_cid=0):
+	if not room_code:          # 沒填教室就不用檢查
+		return None
+	cur = await db.execute("""
+		SELECT c.*, u.name AS teacher_name
+		FROM courses c JOIN users u ON c.teacher = u.id
+		WHERE c.room_code = %s AND c.weekday = %s
+		  AND c.start_time < %s AND %s < c.end_time
+		  AND c.cid <> %s
+		LIMIT 1;
+	""", (room_code, weekday, end_time, start_time, exclude_cid))
+	return await cur.fetchone()
+
+
+# 把衝堂的那堂課變成一句錯誤訊息
+def conflictMsg(x):
+	return (f"和「{x['title']}」（{x['teacher_name']}，星期{WEEK[x['weekday']]} "
+		f"{x['start_time'].strftime('%H:%M')}–{x['end_time'].strftime('%H:%M')}）在 {x['room_code']} 衝堂")
+
+
 # 顯示表單頁（新增、編輯、輸入錯誤時都用這個）
 def showForm(request, user, c, teachers, msg=None):
 	return templates.TemplateResponse(name="course/form.html", request=request,
@@ -79,6 +102,13 @@ async def addCourse(request: Request,
 		c = {"title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
 		return showForm(request, user, c, await getTeachers(db), "結束時間必須晚於開始時間")
+
+	# 衝堂檢查：撞到別堂課就擋下來
+	clash = await findConflict(db, room_code, weekday, start_time, end_time)
+	if clash:
+		c = {"title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
+			"end_time": end_time, "room_code": room_code, "grade": grade}
+		return showForm(request, user, c, await getTeachers(db), conflictMsg(clash))
 
 	await db.execute("""
 		INSERT INTO courses (title, teacher, weekday, start_time, end_time, room_code, grade)
@@ -119,6 +149,13 @@ async def saveCourse(request: Request, cid: int,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
 		return showForm(request, user, c, await getTeachers(db), "結束時間必須晚於開始時間")
 
+	# 衝堂檢查（排除自己這堂課）
+	clash = await findConflict(db, room_code, weekday, start_time, end_time, cid)
+	if clash:
+		c = {"cid": cid, "title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
+			"end_time": end_time, "room_code": room_code, "grade": grade}
+		return showForm(request, user, c, await getTeachers(db), conflictMsg(clash))
+
 	await db.execute("""
 		UPDATE courses
 		SET title = %s, teacher = %s, weekday = %s, start_time = %s, end_time = %s, room_code = %s, grade = %s
@@ -135,3 +172,28 @@ async def deleteCourse(cid: int, db=Depends(getDB), user=Depends(chkLogin("teach
 	else:   # 老師只能刪自己的課：多加 AND teacher = 自己
 		await db.execute("DELETE FROM courses WHERE cid = %s AND teacher = %s;", (cid, user["id"]))
 	return RedirectResponse(url="/course/", status_code=303)
+
+
+# ───────── 6 衝堂清單 ─────────
+# 自己跟自己 JOIN：a、b 是兩堂不同的課，a.cid < b.cid 是為了同一對只列一次
+@router.get("/conflicts")
+async def conflictList(request: Request, db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+	sql = """
+		SELECT a.room_code, a.weekday,
+			a.cid AS a_cid, a.title AS a_title, ua.name AS a_teacher, a.start_time AS a_start, a.end_time AS a_end,
+			b.cid AS b_cid, b.title AS b_title, ub.name AS b_teacher, b.start_time AS b_start, b.end_time AS b_end
+		FROM courses a
+		JOIN courses b ON a.room_code = b.room_code AND a.weekday = b.weekday
+			AND a.start_time < b.end_time AND b.start_time < a.end_time
+			AND a.cid < b.cid
+		JOIN users ua ON a.teacher = ua.id
+		JOIN users ub ON b.teacher = ub.id
+	"""
+	if user["role"] == "admin":
+		cur = await db.execute(sql + " ORDER BY a.weekday, a.start_time;")
+	else:   # 老師只看跟自己有關的衝堂
+		cur = await db.execute(sql + " WHERE a.teacher = %s OR b.teacher = %s ORDER BY a.weekday, a.start_time;",
+			(user["id"], user["id"]))
+	conflicts = await cur.fetchall()
+	return templates.TemplateResponse(name="course/conflicts.html", request=request,
+		context={"user": user, "conflicts": conflicts, "week": WEEK})

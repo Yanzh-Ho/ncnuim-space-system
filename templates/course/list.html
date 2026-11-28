@@ -12,7 +12,10 @@
 		<p>{{ user.name }}，你這學期共有 {{ courses | length }} 堂課</p>
 	{% endif %}
 </div>
-	<a class="btn" href="/course/new">＋ 新增課程</a>
+	<div style="display:flex; gap:8px">
+		<a class="btn ghost" href="/course/conflicts">衝堂檢查</a>
+		<a class="btn" href="/course/new">＋ 新增課程</a>
+	</div>
 </div>
 
 <div class="card flush">
