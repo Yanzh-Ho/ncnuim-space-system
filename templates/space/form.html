@@ -4,7 +4,15 @@
 {% block content %}
 <div style="max-width: 720px; margin: 0 auto;">
 	<a href="/space/" style="font-size: 14px; color: #64748b; text-decoration: none;">← 返回空間列表</a>
-	<h2 style="margin: 8px 0 16px 0;">{{ '編輯教室：' + room.room_code if room else '新增管院教室' }}</h2>
+	<div style="display: flex; justify-content: space-between; align-items: center; margin: 8px 0 16px 0;">
+		<h2 style="margin: 0;">{{ '編輯教室：' + room.room_code if room else '新增管院教室' }}</h2>
+
+		{% if room %}
+		<form action="/space/{{ room.id }}/delete" method="post" onsubmit="return confirm('確定要刪除「{{ room.room_code }} {{ room.room_name }}」這間教室嗎？此操作無法復原。');">
+			<button type="submit" class="btn sm" style="background: #dc2626; border-color: #dc2626;">刪除教室</button>
+		</form>
+		{% endif %}
+	</div>
 
 	{% if msg %}
 	<div style="background: #fee2e2; color: #b91c1c; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px;">{{ msg }}</div>
