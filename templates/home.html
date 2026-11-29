@@ -55,8 +55,8 @@
 
             </a>
 
-            <!-- 課程排課 -->
-            <div class="card module">
+            <!-- 課程排課（只有老師、管理員能進） -->
+            <a class="card module" href="/course/">
                 <div class="icon">
                     <svg width="24" height="24" viewBox="0 0 24 24"
                          fill="none" stroke="currentColor"
@@ -67,9 +67,13 @@
                     </svg>
                 </div>
                 <h3>課程排課</h3>
-                <p>老師登記排課時段，週曆檢視、衝突檢查與拖曳調整。</p>
-                <span class="badge muted">建置中</span>
-            </div>
+                <p>老師登記排課時段，課表檢視、衝堂檢查與拖曳調整。</p>
+                {% if user and user.role in ['teacher', 'admin'] %}
+                    <span class="badge muted">進入課程排課</span>
+                {% else %}
+                    <span class="badge muted">限老師使用</span>
+                {% endif %}
+            </a>
 
         </div>
     </div>
