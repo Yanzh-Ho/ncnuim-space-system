@@ -24,9 +24,9 @@
 		<div style="display: flex; gap: 12px;">
 			<div style="flex: 1;">
 				<label>樓層 *</label>
-				<select name="floor" style="width: 100%; padding: 8px;">
-					{% for f in ['1F', '2F', '3F', '4F'] %}
-					<option value="{{ f }}" {{ 'selected' if room and room.floor == f else '' }}>{{ f }}</option>
+				<select id="floor-select" name="floor" style="width: 100%; padding: 8px;">
+					{% for f in ['B1', '1F', '2F', '3F', '4F'] %}
+					<option value="{{ f }}" {{ 'selected' if (room and room.floor == f) or (not room and f == '2F') else '' }}>{{ f }}</option>
 					{% endfor %}
 				</select>
 			</div>
@@ -84,6 +84,13 @@
 		inputY.value = y;
 		pickerPin.style.left = x + '%';
 		pickerPin.style.top = y + '%';
+	});
+
+	// 切換樓層下拉選單時，同步更換下方的平面圖底圖
+	const floorSelect = document.getElementById('floor-select');
+	const pickerImg = document.getElementById('picker-img');
+	floorSelect.addEventListener('change', function() {
+		pickerImg.src = `/static/floorplan_${this.value}.png`;
 	});
 </script>
 {% endblock %}

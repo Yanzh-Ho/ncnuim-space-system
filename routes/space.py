@@ -16,7 +16,7 @@ os.makedirs(PANO_DIR, exist_ok=True)
 
 # 1. 空間查詢首頁（公開：不須登入即可瀏覽列表與平面圖標記）
 @router.get("/")
-async def spaceList(request: Request, floor: str = "", db=Depends(getDB), user=Depends(currentUser)):
+async def spaceList(request: Request, floor: str = "2F", db=Depends(getDB), user=Depends(currentUser)):
 	if floor:
 		cur = await db.execute("SELECT * FROM rooms WHERE floor=%s ORDER BY room_code;", (floor,))
 	else:

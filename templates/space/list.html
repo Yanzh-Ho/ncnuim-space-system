@@ -7,31 +7,59 @@
 	.map-wrapper {
 		position: relative;
 		width: 100%;
-		max-width: 900px;
+		max-width: 960px;
 		margin: 0 auto 24px auto;
-		border: 2px solid #ddd;
+		border: 2px solid #cbd5e1;
 		border-radius: 12px;
-		overflow: hidden;
-		background: #f8fafc;
+		overflow: visible; /* 讓最上排的懸浮提示卡不會被裁切 */
+		background: #fff;
+		box-shadow: 0 4px 12px rgba(0,0,0,0.06);
 	}
-	.map-wrapper img { width: 100%; display: block; }
-	.map-pin {
+	.map-wrapper img { width: 100%; display: block; border-radius: 10px; }
+
+	/* 精巧圓點熱區：不遮擋平面圖原本的教室文字 */
+	.map-dot {
 		position: absolute;
+		width: 16px;
+		height: 16px;
 		transform: translate(-50%, -50%);
-		background: #1e40af;
-		color: #fff;
-		padding: 4px 10px;
-		border-radius: 20px;
-		font-size: 13px;
-		font-weight: bold;
-		text-decoration: none;
-		box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+		background: rgba(37, 99, 235, 0.9);
+		border: 2.5px solid #ffffff;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 2px 6px rgba(0,0,0,0.3);
+		cursor: pointer;
 		transition: transform 0.15s, background 0.15s;
-		white-space: nowrap;
+		z-index: 5;
 	}
-	.map-pin:hover { transform: translate(-50%, -50%) scale(1.15); background: #dc2626; z-index: 10; }
+	.map-dot:hover {
+		transform: translate(-50%, -50%) scale(1.45);
+		background: #dc2626;
+		box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
+		z-index: 20;
+	}
+
+	/* 滑鼠移上去才顯示的浮動資訊卡 */
+	.map-tooltip {
+		display: none;
+		position: absolute;
+		bottom: 24px;
+		left: 50%;
+		transform: translateX(-50%);
+		background: rgba(15, 23, 42, 0.95);
+		color: #fff;
+		padding: 6px 12px;
+		border-radius: 8px;
+		font-size: 12px;
+		line-height: 1.4;
+		white-space: nowrap;
+		pointer-events: none;
+		box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+	}
+	.map-dot:hover .map-tooltip { display: block; }
+
 	.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-	.room-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; background: #fff; }
+	.room-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; background: #fff; transition: border-color 0.2s, box-shadow 0.2s; }
+	.room-card:hover { border-color: #2563eb; box-shadow: 0 4px 12px rgba(37,99,235,0.08); }
 </style>
 {% endblock %}
 
@@ -43,23 +71,26 @@
 	{% endif %}
 </div>
 
-<!-- 樓層篩選列 -->
+<!-- 樓層篩選列（B1 ~ 4F） -->
 <div class="floor-tabs">
-	<a class="btn {{ '' if current_floor == '' else 'ghost' }} sm" href="/space/">全部樓層</a>
-	{% for f in ['1F', '2F', '3F', '4F'] %}
+	{% for f in ['B1', '1F', '2F', '3F', '4F'] %}
 	<a class="btn {{ '' if current_floor == f else 'ghost' }} sm" href="/space/?floor={{ f }}">{{ f }}</a>
 	{% endfor %}
 </div>
 
+<p style="font-size: 13px; color: #64748b; margin-bottom: 10px;">💡 提示：將滑鼠移至平面圖上的<strong>藍色圓點</strong>可預覽教室資訊，點擊圓點或下方卡片可查看 360° 全景與設備。</p>
+
 <!-- 管院平面圖標示區 -->
 <div class="map-wrapper">
-	<!-- 若之後有放管院平面圖 /static/floorplan.png 會自動顯示，沒有的話會顯示預設SVG建築平面底圖 -->
-	<img src="/static/floorplan.png" alt="管院平面圖"
-	     onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><line x1=%2240%22 y1=%22210%22 x2=%22860%22 y2=%22210%22 stroke=%22%23cbd5e1%22 stroke-width=%222%22 stroke-dasharray=%228,8%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>管理學院樓層平面配置圖（點擊圖釘查看 360° 全景與設備）</text></svg>';">
+	<img src="/static/floorplan_{{ current_floor }}.png" alt="管院 {{ current_floor }} 平面圖"
+	     onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>管理學院 {{ current_floor }} 平面配置圖（尚未上傳此樓層底圖）</text></svg>';">
 
 	{% for r in rooms %}
-	<a class="map-pin" href="/space/{{ r.id }}" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;" title="{{ r.room_name }}（容納 {{ r.capacity }} 人）">
-		📍 {{ r.room_code }}
+	<a class="map-dot" href="/space/{{ r.id }}" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;">
+		<div class="map-tooltip">
+			<strong>{{ r.room_code }} {{ r.room_name }}</strong><br>
+			容納 {{ r.capacity }} 人｜點擊查看 360°
+		</div>
 	</a>
 	{% endfor %}
 </div>
@@ -82,7 +113,7 @@
 		</div>
 	</div>
 	{% else %}
-	<p>目前此樓層尚無教室資料。</p>
+	<p>目前 {{ current_floor }} 尚無教室資料。</p>
 	{% endfor %}
 </div>
 {% endblock %}
