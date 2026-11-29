@@ -56,8 +56,8 @@
 		<div>
 			<label>平面圖標記位置（請直接點擊下方圖片設定教室位置）</label>
 			<div id="picker-box" style="position: relative; border: 2px dashed #94a3b8; border-radius: 8px; cursor: crosshair; margin-top: 6px;">
-				<img id="picker-img" src="/static/floorplan.png" style="width: 100%; display: block;"
-				     onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>點擊任意位置設定教室座標</text></svg>';">
+				<img id="picker-img" src="/static/floorplan_{{ room.floor if room else '2F' }}.png" style="width: 100%; display: block;"
+                     onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>點擊任意位置設定教室座標（此樓層尚未上傳平面圖）</text></svg>';">
 				<span id="picker-pin" style="position: absolute; left: {{ room.map_x if room else 50 }}%; top: {{ room.map_y if room else 50 }}%; transform: translate(-50%, -50%); font-size: 22px;">📍</span>
 			</div>
 			<div style="display: flex; gap: 12px; margin-top: 8px;">
