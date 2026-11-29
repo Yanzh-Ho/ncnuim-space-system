@@ -271,3 +271,151 @@ async def create_booking(
         url=f"/space/{space_id}/calendar",
         status_code=303
     )
+ 
+# ==========================================
+# 使用者查看自己的預約與借用紀錄
+# ==========================================
+
+@router.get("/history")
+async def booking_history(
+    request: Request,
+    user=Depends(chkLogin()),
+    db=Depends(getDB)
+):
+    async with db.cursor() as cursor:
+
+        # 1. 查詢自己的教室預約紀錄
+        await cursor.execute("""
+            SELECT
+                b.id AS booking_id,
+                s.name AS space_name,
+                s.location,
+                b.start_time,
+                b.end_time,
+                b.purpose,
+                b.status
+            FROM space_bookings b
+            JOIN spaces s ON b.space_id = s.id
+            WHERE b.user_id = %s
+            ORDER BY b.start_time DESC
+        """, (user["id"],))
+
+        bookings = await cursor.fetchall()
+
+        # 2. 查詢自己的物品借用紀錄
+        await cursor.execute("""
+            SELECT
+                bi.id,
+                b.id AS booking_id,
+                u.name AS applicant,
+                i.name AS item_name,
+                bi.quantity,
+                b.start_time,
+                b.end_time,
+                b.status AS booking_status,
+                bi.borrowed_at,
+                bi.returned_at,
+                bi.return_note,
+                CASE
+                    WHEN b.status = 'pending' THEN '待審核'
+                    WHEN b.status = 'rejected' THEN '未核准'
+                    WHEN bi.returned_at IS NOT NULL THEN '已歸還'
+                    WHEN bi.borrowed_at IS NOT NULL THEN '借用中'
+                    WHEN b.status = 'approved' THEN '待領取'
+                    ELSE b.status
+                END AS item_status
+            FROM booking_items bi
+            JOIN space_bookings b ON bi.booking_id = b.id
+            JOIN items i ON bi.item_id = i.id
+            JOIN users u ON b.user_id = u.id
+            WHERE b.user_id = %s
+            ORDER BY b.created_at DESC, bi.id DESC
+        """, (user["id"],))
+
+        records = await cursor.fetchall()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="booking_history.html",
+        context={
+            "bookings": bookings,
+            "records": records,
+            "user": user,
+            "is_admin": False
+        }
+    )
+
+
+# ==========================================
+# 管理員查看所有人的預約與借用紀錄
+# ==========================================
+
+@router.get("/admin/history")
+async def admin_booking_history(
+    request: Request,
+    user=Depends(chkLogin("admin")),
+    db=Depends(getDB)
+):
+    async with db.cursor() as cursor:
+
+        # 1. 查詢所有教室預約紀錄
+        await cursor.execute("""
+            SELECT
+                b.id AS booking_id,
+                s.name AS space_name,
+                s.location,
+                b.start_time,
+                b.end_time,
+                b.purpose,
+                b.status,
+                u.name AS applicant
+            FROM space_bookings b
+            JOIN spaces s ON b.space_id = s.id
+            JOIN users u ON b.user_id = u.id
+            ORDER BY b.start_time DESC
+        """)
+
+        bookings = await cursor.fetchall()
+
+        # 2. 查詢所有物品借用紀錄
+        await cursor.execute("""
+            SELECT
+                bi.id,
+                b.id AS booking_id,
+                u.name AS applicant,
+                i.name AS item_name,
+                bi.quantity,
+                b.start_time,
+                b.end_time,
+                b.status AS booking_status,
+                bi.borrowed_at,
+                bi.returned_at,
+                bi.return_note,
+                CASE
+                    WHEN b.status = 'pending' THEN '待審核'
+                    WHEN b.status = 'rejected' THEN '未核准'
+                    WHEN bi.returned_at IS NOT NULL THEN '已歸還'
+                    WHEN bi.borrowed_at IS NOT NULL THEN '借用中'
+                    WHEN b.status = 'approved' THEN '待領取'
+                    ELSE b.status
+                END AS item_status
+            FROM booking_items bi
+            JOIN space_bookings b ON bi.booking_id = b.id
+            JOIN items i ON bi.item_id = i.id
+            JOIN users u ON b.user_id = u.id
+            ORDER BY b.created_at DESC, bi.id DESC
+        """)
+
+        records = await cursor.fetchall()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="booking_history.html",
+        context={
+            "bookings": bookings,
+            "records": records,
+            "user": user,
+            "is_admin": True
+        }
+    )
+
