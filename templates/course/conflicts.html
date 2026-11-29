@@ -5,7 +5,7 @@
 	<div class="eyebrow">Course</div>
 	<h1>衝堂檢查</h1>
 	{% if conflicts %}
-		<p>發現 <b style="color:var(--danger)">{{ conflicts | length }}</b> 組衝堂：同一間教室、同一天、時間重疊</p>
+		<p>發現 <b style="color:var(--danger)">{{ conflicts | length }}</b> 組衝堂：同一天、時間重疊，而且同一間教室或同一位老師</p>
 	{% else %}
 		<p>目前沒有衝堂 🎉</p>
 	{% endif %}
@@ -16,7 +16,7 @@
 	<table>
 		<thead>
 			<tr>
-				<th>教室</th>
+				<th>原因</th>
 				<th>星期</th>
 				<th>課程 A</th>
 				<th>課程 B</th>
@@ -26,15 +26,15 @@
 		<tbody>
 		{% for x in conflicts %}
 			<tr>
-				<td><span class="badge danger">{{ x.room_code }}</span></td>
+				<td><span class="badge danger">{{ x.reason }}</span></td>
 				<td>星期{{ week[x.weekday] }}</td>
 				<td>
 					<b>{{ x.a_title }}</b><br>
-					<small style="color:var(--muted)">{{ x.a_teacher }}｜{{ x.a_start.strftime('%H:%M') }} – {{ x.a_end.strftime('%H:%M') }}</small>
+					<small style="color:var(--muted)">{{ x.a_teacher }}｜{{ x.a_start.strftime('%H:%M') }} – {{ x.a_end.strftime('%H:%M') }}｜{{ x.a_room or '—' }}</small>
 				</td>
 				<td>
 					<b>{{ x.b_title }}</b><br>
-					<small style="color:var(--muted)">{{ x.b_teacher }}｜{{ x.b_start.strftime('%H:%M') }} – {{ x.b_end.strftime('%H:%M') }}</small>
+					<small style="color:var(--muted)">{{ x.b_teacher }}｜{{ x.b_start.strftime('%H:%M') }} – {{ x.b_end.strftime('%H:%M') }}｜{{ x.b_room or '—' }}</small>
 				</td>
 				<td style="text-align:right; white-space:nowrap">
 					<a class="btn ghost sm" href="/course/edit/{{ x.a_cid }}">改 A</a>

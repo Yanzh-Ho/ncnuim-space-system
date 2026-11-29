@@ -13,6 +13,8 @@
 	.tt td.clash { background: var(--danger-soft); }
 	.tt td.clash .lesson b { color: var(--danger); }
 	.tt .lesson[draggable] { cursor: grab; }
+	.tt .lesson.other { background: var(--bg-soft); color: var(--muted); }   /* 別人的課：灰色、只能看 */
+	.tt .lesson.other b { color: var(--muted); }
 	.tt td.over { outline: 2px dashed var(--primary); outline-offset: -3px; background: rgba(20, 94, 158, .06); }
 </style>
 
@@ -22,11 +24,11 @@
 	<p>共 {{ count }} 堂課 ｜ <a href="/course/">← 回課程清單</a></p>
 </div>
 
-{# 管理員才有篩選：選了就自動重新整理（GET 表單，條件會出現在網址上） #}
-{% if user.role == 'admin' %}
+{# 篩選：選了就自動重新整理（GET 表單，條件會出現在網址上） #}
 <form method="get" class="form" style="display:flex; gap:12px; margin-bottom:20px; max-width:560px">
 	<select name="teacher" onchange="this.form.submit()">
 		<option value="">全部老師</option>
+		{% if user.role == 'teacher' %}<option value="{{ user.id }}" {{ 'selected' if teacher == user.id }}>只看我的課</option>{% endif %}
 		{% for t in teachers %}
 		<option value="{{ t.id }}" {{ 'selected' if teacher == t.id }}>{{ t.name }}</option>
 		{% endfor %}
@@ -38,7 +40,6 @@
 		{% endfor %}
 	</select>
 </form>
-{% endif %}
 
 {# 拖曳失敗時，訊息顯示在這裡 #}
 <div id="moveMsg" class="msg error" style="display:none; margin-bottom:16px"></div>
@@ -60,9 +61,14 @@
 				{% for d in range(1, 8) %}
 				<td class="cell {{ 'clash' if (code ~ d) in clash }}" data-code="{{ code }}" data-day="{{ d }}">
 					{% for c in grid[code][d] %}
+					{% if user.role == 'admin' or c.teacher == user.id %}
 					<a class="lesson" draggable="true" data-cid="{{ c.cid }}" href="/course/edit/{{ c.cid }}" title="點一下編輯，按住可以拖曳">
 						<b>{{ c.title }}</b><br>{{ c.teacher_name }}<br>{{ c.room_code or '' }}
 					</a>
+					{% else %}
+					{# 別人的課：只顯示，不能點、不能拖 #}
+					<span class="lesson other"><b>{{ c.title }}</b><br>{{ c.teacher_name }}<br>{{ c.room_code or '' }}</span>
+					{% endif %}
 					{% endfor %}
 				</td>
 				{% endfor %}
@@ -71,7 +77,7 @@
 		</tbody>
 	</table>
 </div>
-<p style="color:var(--muted); font-size:13px; margin-top:12px">紅色格子 = 同一節有兩堂課用同一間教室（衝堂）。點課程可以直接編輯；按住拖到別格可以改時間（節數不變）。</p>
+<p style="color:var(--muted); font-size:13px; margin-top:12px">紅色格子 = 衝堂（同一節有兩堂課用同一間教室，或同一位老師要上兩堂課）。點課程可以直接編輯；按住拖到別格可以改時間（節數不變）。{% if user.role == 'teacher' %}灰色是別的老師的課，只能看不能改。{% endif %}</p>
 
 <script>
 	let dragCid = null;          // 現在正在拖哪一堂課
