@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}課表｜IM Space{% endblock %}
+{% block content %}
+<style>
+	.tt { table-layout: fixed; width: 100%; font-size: 13px; }
+	.tt th, .tt td { text-align: center; border: 1px solid var(--line); padding: 6px 4px; vertical-align: middle; }
+	.tt .p { width: 48px; font-weight: 600; }
+	.tt .t { width: 64px; color: var(--muted); line-height: 1.5; }
+	.tt .lesson { display: block; padding: 4px; border-radius: 8px; background: rgba(20, 94, 158, .08);
+		color: var(--ink); line-height: 1.5; margin: 2px 0; }
+	.tt .lesson:hover { background: rgba(20, 94, 158, .18); text-decoration: none; }
+	.tt .lesson b { color: var(--primary); }
+	.tt td.clash { background: var(--danger-soft); }
+	.tt td.clash .lesson b { color: var(--danger); }
+	.tt .lesson[draggable] { cursor: grab; }
+	.tt td.over { outline: 2px dashed var(--primary); outline-offset: -3px; background: rgba(20, 94, 158, .06); }
+</style>
+
+<div class="page-head">
+	<div class="eyebrow">Course</div>
+	<h1>{{ '我的課表' if user.role == 'teacher' else '課表' }}</h1>
+	<p>共 {{ count }} 堂課 ｜ <a href="/course/">← 回課程清單</a></p>
+</div>
+
+{# 管理員才有篩選：選了就自動重新整理（GET 表單，條件會出現在網址上） #}
+{% if user.role == 'admin' %}
+<form method="get" class="form" style="display:flex; gap:12px; margin-bottom:20px; max-width:560px">
+	<select name="teacher" onchange="this.form.submit()">
+		<option value="">全部老師</option>
+		{% for t in teachers %}
+		<option value="{{ t.id }}" {{ 'selected' if teacher == t.id }}>{{ t.name }}</option>
+		{% endfor %}
+	</select>
+	<select name="grade" onchange="this.form.submit()">
+		<option value="">全部年級</option>
+		{% for g in grades %}
+		<option value="{{ g }}" {{ 'selected' if grade == g }}>{{ g }}</option>
+		{% endfor %}
+	</select>
+</form>
+{% endif %}
+
+{# 拖曳失敗時，訊息顯示在這裡 #}
+<div id="moveMsg" class="msg error" style="display:none; margin-bottom:16px"></div>
+
+<div class="card flush" style="overflow-x:auto">
+	<table class="tt">
+		<thead>
+			<tr>
+				<th class="p">節次</th>
+				<th class="t">時間</th>
+				{% for d in range(1, 8) %}<th>{{ week[d] }}</th>{% endfor %}
+			</tr>
+		</thead>
+		<tbody>
+		{% for code, st, ed in periods %}
+			<tr>
+				<td class="p">{{ code }}</td>
+				<td class="t">{{ st }}<br>{{ ed }}</td>
+				{% for d in range(1, 8) %}
+				<td class="cell {{ 'clash' if (code ~ d) in clash }}" data-code="{{ code }}" data-day="{{ d }}">
+					{% for c in grid[code][d] %}
+					<a class="lesson" draggable="true" data-cid="{{ c.cid }}" href="/course/edit/{{ c.cid }}" title="點一下編輯，按住可以拖曳">
+						<b>{{ c.title }}</b><br>{{ c.teacher_name }}<br>{{ c.room_code or '' }}
+					</a>
+					{% endfor %}
+				</td>
+				{% endfor %}
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+</div>
+<p style="color:var(--muted); font-size:13px; margin-top:12px">紅色格子 = 同一節有兩堂課用同一間教室（衝堂）。點課程可以直接編輯；按住拖到別格可以改時間（節數不變）。</p>
+
+<script>
+	let dragCid = null;          // 現在正在拖哪一堂課
+
+	// 1. 開始拖：記住是哪一堂課
+	document.querySelectorAll(".lesson").forEach(el => {
+		el.addEventListener("dragstart", e => {
+			dragCid = el.dataset.cid;
+			e.dataTransfer.setData("text/plain", dragCid);
+		});
+	});
+
+	// 2. 拖到格子上：允許放下（preventDefault），並加虛線框
+	document.querySelectorAll("td.cell").forEach(td => {
+		td.addEventListener("dragover", e => { e.preventDefault(); td.classList.add("over"); });
+		td.addEventListener("dragleave", () => td.classList.remove("over"));
+
+		// 3. 放下：把「星期幾、哪一節」送給伺服器
+		td.addEventListener("drop", async e => {
+			e.preventDefault();
+			td.classList.remove("over");
+			if (!dragCid) return;
+			const form = new FormData();
+			form.append("weekday", td.dataset.day);
+			form.append("start_period", td.dataset.code);
+			try {
+				const res = await fetch("/course/move/" + dragCid, { method: "POST", body: form });
+				const data = await res.json();
+				if (data.ok) location.reload();          // 成功 → 重新整理看新位置
+				else showMsg(data.msg);                  // 失敗 → 顯示原因
+			} catch (err) {
+				showMsg("移動失敗，請重新整理頁面或重新登入");
+			}
+			dragCid = null;
+		});
+	});
+
+	function showMsg(text) {
+		const box = document.getElementById("moveMsg");
+		box.textContent = text;
+		box.style.display = "block";
+		window.scrollTo({ top: 0, behavior: "smooth" });
+	}
+</script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}衝堂檢查｜IM Space{% endblock %}
+{% block content %}
+<div class="page-head">
+	<div class="eyebrow">Course</div>
+	<h1>衝堂檢查</h1>
+	{% if conflicts %}
+		<p>發現 <b style="color:var(--danger)">{{ conflicts | length }}</b> 組衝堂：同一間教室、同一天、時間重疊</p>
+	{% else %}
+		<p>目前沒有衝堂 🎉</p>
+	{% endif %}
+	<p><a href="/course/">← 回課程清單</a></p>
+</div>
+
+<div class="card flush">
+	<table>
+		<thead>
+			<tr>
+				<th>教室</th>
+				<th>星期</th>
+				<th>課程 A</th>
+				<th>課程 B</th>
+				<th style="text-align:right">處理</th>
+			</tr>
+		</thead>
+		<tbody>
+		{% for x in conflicts %}
+			<tr>
+				<td><span class="badge danger">{{ x.room_code }}</span></td>
+				<td>星期{{ week[x.weekday] }}</td>
+				<td>
+					<b>{{ x.a_title }}</b><br>
+					<small style="color:var(--muted)">{{ x.a_teacher }}｜{{ x.a_start.strftime('%H:%M') }} – {{ x.a_end.strftime('%H:%M') }}</small>
+				</td>
+				<td>
+					<b>{{ x.b_title }}</b><br>
+					<small style="color:var(--muted)">{{ x.b_teacher }}｜{{ x.b_start.strftime('%H:%M') }} – {{ x.b_end.strftime('%H:%M') }}</small>
+				</td>
+				<td style="text-align:right; white-space:nowrap">
+					<a class="btn ghost sm" href="/course/edit/{{ x.a_cid }}">改 A</a>
+					<a class="btn ghost sm" href="/course/edit/{{ x.b_cid }}">改 B</a>
+				</td>
+			</tr>
+		{% else %}
+			<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:40px">沒有衝堂</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+</div>
+{% endblock %}
