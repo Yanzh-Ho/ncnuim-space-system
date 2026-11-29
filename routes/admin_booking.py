@@ -61,6 +61,7 @@ async def admin_booking_list(
                     bu.name AS borrowed_admin,
                     bi.returned_at,
                     bi.returned_by,
+                    bi.return_note,
                     ru.name AS returned_admin
                 FROM booking_items bi
                 JOIN items i ON bi.item_id = i.id
@@ -224,6 +225,7 @@ async def borrow_item(
     )
 
 
+
 # ==========================================
 # 管理員確認歸還
 # ==========================================
@@ -231,6 +233,7 @@ async def borrow_item(
 @router.post("/bookings/items/{booking_item_id}/return")
 async def return_item(
     booking_item_id: int,
+    return_note: str = Form(""),
     user=Depends(chkLogin("admin")),
     db=Depends(getDB)
 ):
@@ -276,15 +279,20 @@ async def return_item(
                 detail="此物品已經歸還"
             )
 
-        # 記錄歸還時間及管理員
+        # 記錄歸還時間、管理員及備註
         await cursor.execute("""
             UPDATE booking_items
             SET returned_at = CURRENT_TIMESTAMP,
-                returned_by = %s
+                returned_by = %s,
+                return_note = %s
             WHERE id = %s
               AND borrowed_at IS NOT NULL
               AND returned_at IS NULL
-        """, (user["id"], booking_item_id))
+        """, (
+            user["id"],
+            return_note.strip(),
+            booking_item_id
+        ))
 
     await db.commit()
 
@@ -292,3 +300,4 @@ async def return_item(
         url="/admin/bookings",
         status_code=303
     )
+

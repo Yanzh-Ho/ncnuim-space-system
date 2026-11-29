@@ -1,0 +1,210 @@
+
+{% extends "base.html" %}
+
+{% block title %}我的預約與借用紀錄{% endblock %}
+
+{% block content %}
+
+<h1>我的預約與借用紀錄</h1>
+
+<p>登入者：{{ user.name }}</p>
+
+{% if is_admin %}
+    <p style="color:green;">
+        管理員模式：顯示所有使用者的預約與借用紀錄
+    </p>
+{% else %}
+    <p>以下是你的個人預約與借用紀錄。</p>
+{% endif %}
+
+<hr>
+
+<!-- =============================== -->
+<!-- 一、教室預約紀錄 -->
+<!-- =============================== -->
+
+<h2>一、教室預約紀錄</h2>
+
+{% if bookings %}
+
+<table border="1" cellpadding="10" cellspacing="0"
+       style="border-collapse:collapse; width:100%;">
+
+    <thead>
+        <tr>
+            {% if is_admin %}
+                <th>預約人</th>
+            {% endif %}
+
+            <th>預約編號</th>
+            <th>教室名稱</th>
+            <th>位置</th>
+            <th>開始時間</th>
+            <th>結束時間</th>
+            <th>預約用途</th>
+            <th>審核狀態</th>
+        </tr>
+    </thead>
+
+    <tbody>
+
+        {% for booking in bookings %}
+
+        <tr>
+
+            {% if is_admin %}
+                <td>{{ booking.applicant }}</td>
+            {% endif %}
+
+            <td>{{ booking.booking_id }}</td>
+
+            <td>{{ booking.space_name }}</td>
+
+            <td>{{ booking.location }}</td>
+
+            <td>{{ booking.start_time }}</td>
+
+            <td>{{ booking.end_time }}</td>
+
+            <td>{{ booking.purpose }}</td>
+
+            <td>
+                {% if booking.status == "approved" %}
+                    <span style="color:green;">已核准</span>
+
+                {% elif booking.status == "pending" %}
+                    <span style="color:orange;">待審核</span>
+
+                {% elif booking.status == "rejected" %}
+                    <span style="color:red;">未核准</span>
+
+                {% else %}
+                    {{ booking.status }}
+                {% endif %}
+            </td>
+
+        </tr>
+
+        {% endfor %}
+
+    </tbody>
+
+</table>
+
+{% else %}
+
+<p>目前沒有教室預約紀錄。</p>
+
+{% endif %}
+
+
+<hr>
+
+
+<!-- =============================== -->
+<!-- 二、物品借用紀錄 -->
+<!-- =============================== -->
+
+<h2>二、物品借用紀錄</h2>
+
+{% if records %}
+
+<table border="1" cellpadding="10" cellspacing="0"
+       style="border-collapse:collapse; width:100%;">
+
+    <thead>
+        <tr>
+
+            {% if is_admin %}
+                <th>借用人</th>
+            {% endif %}
+
+            <th>預約編號</th>
+            <th>物品名稱</th>
+            <th>借用數量</th>
+            <th>預約開始時間</th>
+            <th>預約結束時間</th>
+            <th>借用狀態</th>
+            <th>借出時間</th>
+            <th>歸還時間</th>
+            <th>歸還備註</th>
+
+        </tr>
+    </thead>
+
+    <tbody>
+
+        {% for record in records %}
+
+        <tr>
+
+            {% if is_admin %}
+                <td>{{ record.applicant }}</td>
+            {% endif %}
+
+            <td>{{ record.booking_id }}</td>
+
+            <td>{{ record.item_name }}</td>
+
+            <td>{{ record.quantity }}</td>
+
+            <td>{{ record.start_time }}</td>
+
+            <td>{{ record.end_time }}</td>
+
+            <td>
+
+                {% if record.item_status == "已歸還" %}
+                    <span style="color:green;">已歸還</span>
+
+                {% elif record.item_status == "借用中" %}
+                    <span style="color:orange;">借用中</span>
+
+                {% elif record.item_status == "待領取" %}
+                    <span style="color:blue;">待領取</span>
+
+                {% elif record.item_status == "待審核" %}
+                    <span style="color:gray;">待審核</span>
+
+                {% else %}
+                    <span>{{ record.item_status }}</span>
+
+                {% endif %}
+
+            </td>
+
+            <td>
+                {{ record.borrowed_at or "尚未借出" }}
+            </td>
+
+            <td>
+                {{ record.returned_at or "尚未歸還" }}
+            </td>
+
+            <td>
+                {{ record.return_note or "無備註" }}
+            </td>
+
+        </tr>
+
+        {% endfor %}
+
+    </tbody>
+
+</table>
+
+{% else %}
+
+<p>目前沒有物品借用紀錄。</p>
+
+{% endif %}
+
+<hr>
+
+{% if is_admin %}
+    <a href="/admin/bookings">返回管理員預約管理</a>
+{% else %}
+    <a href="/space/spaces">返回空間列表</a>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,31 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>Á©∫È??êÁ?</title>
+</head>
+<body>
+
+    <h1>Á©∫È??êÁ?Á≥ªÁµ±</h1>
+
+    <h2>?ØÈ?Á¥ÑÁ©∫??/h2>
+
+    {% for space in spaces %}
+        <div>
+            <h3>{{ space.name }}</h3>
+
+            <a href="/space/{{ space.id }}/calendar">
+                ?•Á??±Ë?‰∫ãÊ?
+            </a>
+
+            <p>‰ΩçÁΩÆÔºö{{ space.location }}</p>
+            <p>ÂÆπÁ?‰∫∫Êï∏Ôºö{{ space.capacity }} ‰∫?/p>
+            <p>‰ªãÁ¥πÔºö{{ space.description }}</p>
+
+            <hr>
+        </div>
+    {% endfor %}
+
+</body>
+</html>

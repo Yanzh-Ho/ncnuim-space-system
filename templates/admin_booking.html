@@ -79,6 +79,10 @@
                                 <p>歸還時間：{{ item["returned_at"] }}</p>
 
                                 <p>確認歸還管理員：{{ item["returned_admin"] or item["returned_by"] }}</p>
+								<p>
+    歸還備註：
+    {{ item["return_note"] or "無備註" }}
+</p>
 
                             {% else %}
 
@@ -88,15 +92,27 @@
 
                                 {% if booking.status == "approved" %}
 
-                                    <form method="POST"
-                                          action="/admin/bookings/items/{{ item['booking_item_id'] }}/return"
-                                          onsubmit="return confirm('確定要確認此物品已歸還嗎？');">
+                                    
+<form method="POST"
+      action="/admin/bookings/items/{{ item['booking_item_id'] }}/return"
+      onsubmit="return confirm('確定要確認此物品已歸還嗎？');">
 
-                                        <button type="submit">
-                                            確認歸還
-                                        </button>
+    <label>歸還備註：</label>
 
-                                    </form>
+    <br>
+
+    <textarea name="return_note"
+              rows="3"
+              placeholder="例如：物品外觀正常、配件完整等"></textarea>
+
+    <br><br>
+
+    <button type="submit">
+        確認歸還
+    </button>
+
+</form>
+
 
                                 {% endif %}
 

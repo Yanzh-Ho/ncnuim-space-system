@@ -1,159 +1,256 @@
 
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>教室週行事曆</title>
+{% extends "base.html" %}
 
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 30px;
-        }
+{% block title %}教室週行事曆{% endblock %}
 
-        h1, h2 {
-            color: #24364b;
-        }
+{% block content %}
 
-        .calendar {
-            width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-        }
+<style>
+    .calendar-page {
+        max-width: 1200px;
+        margin: 0 auto;
+    }
 
-        .calendar th,
-        .calendar td {
-            border: 1px solid #ccc;
-            padding: 10px 5px;
-            text-align: center;
-        }
+    .page-title {
+        color: #24364b;
+        margin-bottom: 10px;
+    }
 
-        .calendar th {
-            background: #eaf1f8;
-        }
+    .space-info {
+        background: #f7f9fc;
+        border: 1px solid #dce3eb;
+        border-radius: 8px;
+        padding: 16px 20px;
+        margin-bottom: 25px;
+        color: #444;
+    }
 
-        .calendar td {
-            height: 65px;
-        }
+    .space-info p {
+        margin: 6px 0;
+    }
 
-        .time {
-            background: #f4f6f8;
-            font-weight: bold;
-            width: 75px;
-        }
+    .section-title {
+        color: #24364b;
+        margin-bottom: 10px;
+    }
 
-        .available {
-            background: #e8f5e9;
-            color: #237a36;
-        }
+    .week-card {
+        border: 1px solid #dce3eb;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        background: white;
+    }
 
-        .approved {
-            background: #fce8e8;
-            color: #b42318;
-        }
+    .week-date {
+        color: #666;
+        margin-bottom: 15px;
+    }
 
-        .pending {
-            background: #fff4dc;
-            color: #a66a00;
-        }
+    .navigation {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
 
-        .rejected,
-        .cancelled {
-            background: #eeeeee;
-            color: #666;
-        }
+    .navigation a,
+    .back-link {
+        display: inline-block;
+        padding: 8px 16px;
+        border-radius: 5px;
+        background: #344d70;
+        color: white;
+        text-decoration: none;
+        font-size: 14px;
+    }
 
-        .booking {
-            font-size: 13px;
-            margin: 3px 0;
-            overflow-wrap: anywhere;
-        }
+    .navigation a:hover,
+    .back-link:hover {
+        background: #263b59;
+    }
 
-        .navigation {
-            margin: 20px 0;
-        }
+    .table-wrapper {
+        overflow-x: auto;
+    }
 
-        .navigation a {
-            margin-right: 15px;
-        }
+    .calendar {
+        width: 100%;
+        min-width: 850px;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
 
-        .table-wrapper {
-            overflow-x: auto;
-        }
-    </style>
-</head>
+    .calendar th,
+    .calendar td {
+        border: 1px solid #d5dce5;
+        padding: 10px 5px;
+        text-align: center;
+        vertical-align: middle;
+    }
 
-<body>
+    .calendar th {
+        background: #eaf0f7;
+        color: #24364b;
+        font-weight: bold;
+    }
 
-    <h1>{{ space.name }}－週行事曆</h1>
+    .calendar td {
+        height: 75px;
+    }
 
-    <p>位置：{{ space.location }}</p>
-    <p>容納人數：{{ space.capacity }} 人</p>
+    .calendar .time {
+        background: #f4f6f8;
+        font-weight: bold;
+        width: 85px;
+        color: #444;
+    }
 
-    <h2>本週預約狀況</h2>
+    .available {
+        background: #f0f8f1;
+    }
 
-    <p>
-        {{ week_dates[0].strftime('%Y-%m-%d') }}
-        至
-        {{ week_dates[6].strftime('%Y-%m-%d') }}
-    </p>
+    .available a {
+        color: #237a36;
+        font-weight: bold;
+        text-decoration: none;
+    }
 
-    <div class="navigation">
-        <a href="/space/{{ space.id }}/calendar?week_offset={{ week_offset - 1 }}">
-            上一週
-        </a>
+    .available a:hover {
+        text-decoration: underline;
+    }
 
-        <a href="/space/{{ space.id }}/calendar?week_offset=0">
-            本週
-        </a>
+    .approved {
+        background: #fce8e8;
+        color: #b42318;
+    }
 
-        <a href="/space/{{ space.id }}/calendar?week_offset={{ week_offset + 1 }}">
-            下一週
-        </a>
+    .pending {
+        background: #fff4dc;
+        color: #a66a00;
+    }
+
+    .rejected,
+    .cancelled {
+        background: #eeeeee;
+        color: #666;
+    }
+
+    .booking {
+        font-size: 12px;
+        line-height: 1.6;
+        padding: 6px;
+        margin: 3px 0;
+        border-radius: 5px;
+        overflow-wrap: anywhere;
+    }
+
+    .booking-status {
+        font-weight: bold;
+    }
+
+    .legend {
+        display: flex;
+        gap: 15px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+        font-size: 13px;
+        color: #555;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .legend-color {
+        width: 14px;
+        height: 14px;
+        border: 1px solid #ccc;
+        border-radius: 3px;
+    }
+
+    .back-area {
+        margin-top: 20px;
+    }
+</style>
+
+<div class="calendar-page">
+
+    <h1 class="page-title">{{ space.name }}－週行事曆</h1>
+
+    <div class="space-info">
+        <p><strong>空間位置：</strong>{{ space.location }}</p>
+        <p><strong>容納人數：</strong>{{ space.capacity }} 人</p>
     </div>
 
-    <div class="table-wrapper">
-        <table class="calendar">
+    <div class="week-card">
 
-            <tr>
-                <th>時間</th>
+        <h2 class="section-title">本週預約狀況</h2>
 
-                {% for day in week_dates %}
-                <th>
-                    星期{{ ['一','二','三','四','五','六','日'][day.weekday()] }}
-                    <br>
-                    {{ day.strftime('%m/%d') }}
-                </th>
-                {% endfor %}
-            </tr>
+        <p class="week-date">
+            {{ week_dates[0].strftime('%Y-%m-%d') }}
+            至
+            {{ week_dates[6].strftime('%Y-%m-%d') }}
+        </p>
 
-            {% for row in calendar_rows %}
-            <tr>
+        <div class="navigation">
+            <a href="/space/{{ space.id }}/calendar?week_offset={{ week_offset - 1 }}">
+                上一週
+            </a>
 
-                <td class="time">
-                    {{ row.time }}
-                </td>
+            <a href="/space/{{ space.id }}/calendar?week_offset=0">
+                本週
+            </a>
 
-                {% for cell in row.cells %}
-                <td class="{% if not cell.bookings %}available{% endif %}">
+            <a href="/space/{{ space.id }}/calendar?week_offset={{ week_offset + 1 }}">
+                下一週
+            </a>
+        </div>
 
-                    {% if cell.bookings %}
+        <div class="table-wrapper">
+            <table class="calendar">
 
-                        {% for booking in cell.bookings %}
+                <tr>
+                    <th>時間</th>
 
-                            <div class="booking
-                                {{ booking.status }}">
+                    {% for day in week_dates %}
+                    <th>
+                        星期{{ ['一','二','三','四','五','六','日'][day.weekday()] }}
+                        <br>
+                        {{ day.strftime('%m/%d') }}
+                    </th>
+                    {% endfor %}
+                </tr>
 
-                                {% if booking.status == 'approved' %}
-                                    已核准
-                                {% elif booking.status == 'pending' %}
-                                    審核中
-                                {% elif booking.status == 'rejected' %}
-                                    已拒絕
-                                {% elif booking.status == 'cancelled' %}
-                                    已取消
-                                {% endif %}
+                {% for row in calendar_rows %}
+                <tr>
+
+                    <td class="time">
+                        {{ row.time }}
+                    </td>
+
+                    {% for cell in row.cells %}
+                    <td class="{% if not cell.bookings %}available{% endif %}">
+
+                        {% if cell.bookings %}
+
+                            {% for booking in cell.bookings %}
+
+                            <div class="booking {{ booking.status }}">
+
+                                <span class="booking-status">
+                                    {% if booking.status == 'approved' %}
+                                        已核准
+                                    {% elif booking.status == 'pending' %}
+                                        審核中
+                                    {% elif booking.status == 'rejected' %}
+                                        已拒絕
+                                    {% elif booking.status == 'cancelled' %}
+                                        已取消
+                                    {% endif %}
+                                </span>
 
                                 <br>
 
@@ -165,28 +262,55 @@
 
                             </div>
 
-                        {% endfor %}
+                            {% endfor %}
 
-                    {% else %}
+                        {% else %}
 
-                        <a href="/booking/{{ space.id }}/new?date={{ cell.date }}&start_time={{ cell.start_time }}">
-        可預約
-    </a>
+                            <a href="/booking/{{ space.id }}/new?date={{ cell.date }}&start_time={{ cell.start_time }}">
+                                + 可預約
+                            </a>
 
-                    {% endif %}
+                        {% endif %}
 
-                </td>
+                    </td>
+                    {% endfor %}
+
+                </tr>
                 {% endfor %}
 
-            </tr>
-            {% endfor %}
+            </table>
+        </div>
 
-        </table>
+        <div class="legend">
+            <div class="legend-item">
+                <span class="legend-color" style="background:#f0f8f1;"></span>
+                可預約
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-color" style="background:#fce8e8;"></span>
+                已核准
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-color" style="background:#fff4dc;"></span>
+                審核中
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-color" style="background:#eeeeee;"></span>
+                已拒絕／已取消
+            </div>
+        </div>
+
     </div>
 
-    <br>
+    <div class="back-area">
+        <a href="/space/spaces" class="back-link">
+            返回空間列表
+        </a>
+    </div>
 
-    <a href="/space/spaces">返回空間列表</a>
+</div>
 
-</body>
-</html>
+{% endblock %}
