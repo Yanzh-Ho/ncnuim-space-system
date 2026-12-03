@@ -1,6 +1,8 @@
 # routes/course.py —— 模組 3：課程排課（負責人：何彥緻）
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
+from urllib.parse import quote
+import csv, io
 from fastapi.templating import Jinja2Templates
 from datetime import time
 from db import getDB
@@ -29,20 +31,67 @@ PSTART = {p[0]: p[1] for p in PERIODS}     # {"e": "13:30", ...} 節次 → 開�
 PEND = {p[0]: p[2] for p in PERIODS}       # {"g": "16:20", ...} 節次 → 結束時間
 
 
-# 課程清單：老師只看自己的課，管理員看全部
+# 依篩選條件查課程（清單頁和匯出共用）
+# 老師一定只查自己的課；管理員可以選老師。其他條件有填才加進 WHERE
+async def queryCourses(db, user, teacher="", weekday=0, grade="", q=""):
+	sql = "SELECT c.*, u.name AS teacher_name FROM courses c JOIN users u ON c.teacher = u.id WHERE true"
+	params = []
+	if user["role"] == "teacher":
+		teacher = user["id"]
+	if teacher:
+		sql += " AND c.teacher = %s"
+		params.append(teacher)
+	if weekday:
+		sql += " AND c.weekday = %s"
+		params.append(weekday)
+	if grade:
+		sql += " AND c.grade = %s"
+		params.append(grade)
+	if q:                                    # 課程名稱關鍵字：ILIKE 不分大小寫，% 代表任意文字
+		sql += " AND c.title ILIKE %s"
+		params.append(f"%{q}%")
+	cur = await db.execute(sql + " ORDER BY c.weekday, c.start_time;", params)
+	return await cur.fetchall()
+
+
+# 課程清單：老師只看自己的課，管理員看全部；可以用網址參數篩選
+# 例如 /course/?teacher=t13&weekday=5&grade=大三&q=工程
 @router.get("/")
-async def courseList(request: Request, db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
-	sql = """
-		SELECT c.*, u.name AS teacher_name
-		FROM courses c JOIN users u ON c.teacher = u.id
-	"""
-	if user["role"] == "admin":
-		cur = await db.execute(sql + " ORDER BY c.weekday, c.start_time;")
-	else:
-		cur = await db.execute(sql + " WHERE c.teacher = %s ORDER BY c.weekday, c.start_time;", (user["id"],))
-	courses = await cur.fetchall()
+async def courseList(request: Request, teacher: str = "", weekday: int = 0, grade: str = "", q: str = "",
+		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+	courses = await queryCourses(db, user, teacher, weekday, grade, q)
+	filtering = bool((teacher and user["role"] == "admin") or weekday or grade or q)   # 有沒有在篩選
 	return templates.TemplateResponse(name="course/list.html", request=request,
-		context={"user": user, "courses": courses, "week": WEEK})
+		context={"user": user, "courses": courses, "week": WEEK, "grades": GRADES,
+			"teachers": await getTeachers(db), "teacher": teacher, "weekday": weekday,
+			"grade": grade, "q": q, "filtering": filtering, "query": request.url.query})
+
+
+# 把時間換回節次（例如 13:30–16:20 → "e-g"），匯出用
+def periodLabel(c):
+	st, ed = c["start_time"].strftime("%H:%M"), c["end_time"].strftime("%H:%M")
+	a = next((code for code, s, e in PERIODS if s == st), "?")
+	b = next((code for code, s, e in PERIODS if e == ed), "?")
+	return a if a == b else f"{a}-{b}"
+
+
+# 匯出 Excel（CSV）：套用跟清單一樣的篩選條件
+@router.get("/export")
+async def exportCourses(teacher: str = "", weekday: int = 0, grade: str = "", q: str = "",
+		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+	courses = await queryCourses(db, user, teacher, weekday, grade, q)
+	buf = io.StringIO()
+	w = csv.writer(buf)
+	w.writerow(["課程名稱", "授課老師", "星期", "節次", "時間", "教室", "年級"])
+	for c in courses:
+		w.writerow([c["title"], c["teacher_name"], "星期" + WEEK[c["weekday"]], periodLabel(c),
+			f"{c['start_time'].strftime('%H:%M')}-{c['end_time'].strftime('%H:%M')}",
+			c["room_code"] or "", c["grade"] or ""])
+	# 開頭加 BOM（\ufeff），Excel 才知道是 UTF-8，中文不會變亂碼
+	data = ("\ufeff" + buf.getvalue()).encode("utf-8")
+	filename = quote("課程清單.csv")       # 中文檔名要先編碼
+	return Response(content=data, media_type="text/csv; charset=utf-8",
+		headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"})
 
 
 

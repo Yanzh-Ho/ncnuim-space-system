@@ -6,18 +6,46 @@
 	<div class="eyebrow">Course</div>
 	{% if user.role == 'admin' %}
 		<h1>全部課程</h1>
-		<p>共 {{ courses | length }} 堂課</p>
+		<p>{{ '篩選結果' if filtering else '共' }} {{ courses | length }} 堂課</p>
 	{% else %}
 		<h1>我的課程</h1>
-		<p>{{ user.name }}，你這學期共有 {{ courses | length }} 堂課</p>
+		<p>{{ user.name }}，{{ '篩選結果' if filtering else '你這學期共有' }} {{ courses | length }} 堂課</p>
 	{% endif %}
 </div>
 	<div style="display:flex; gap:8px">
 		<a class="btn ghost" href="/course/timetable">課表</a>
 		<a class="btn ghost" href="/course/conflicts">衝堂檢查</a>
+		{# 匯出會帶著目前的篩選條件（query 就是網址 ? 後面那段） #}
+		<a class="btn ghost" href="/course/export{{ '?' ~ query if query }}">匯出 Excel</a>
 		<a class="btn" href="/course/new">＋ 新增課程</a>
 	</div>
 </div>
+
+{# 篩選列：GET 表單，選了就自動送出；搜尋框打完按 Enter #}
+<form method="get" class="form" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center">
+	{% if user.role == 'admin' %}
+	<select name="teacher" onchange="this.form.submit()" style="width:auto">
+		<option value="">全部老師</option>
+		{% for t in teachers %}
+		<option value="{{ t.id }}" {{ 'selected' if teacher == t.id }}>{{ t.name }}</option>
+		{% endfor %}
+	</select>
+	{% endif %}
+	<select name="weekday" onchange="this.form.submit()" style="width:auto">
+		<option value="0">全部星期</option>
+		{% for i in range(1, 8) %}
+		<option value="{{ i }}" {{ 'selected' if weekday == i }}>星期{{ week[i] }}</option>
+		{% endfor %}
+	</select>
+	<select name="grade" onchange="this.form.submit()" style="width:auto">
+		<option value="">全部年級</option>
+		{% for g in grades %}
+		<option value="{{ g }}" {{ 'selected' if grade == g }}>{{ g }}</option>
+		{% endfor %}
+	</select>
+	<input type="text" name="q" value="{{ q }}" placeholder="搜尋課程名稱，按 Enter" style="width:220px">
+	{% if filtering %}<a href="/course/">清除篩選</a>{% endif %}
+</form>
 
 <div class="card flush">
 	<table>
@@ -50,7 +78,7 @@
 				</td>
 			</tr>
 		{% else %}
-			<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:40px">目前沒有課程</td></tr>
+			<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:40px">{{ '找不到符合條件的課程' if filtering else '目前沒有課程' }}</td></tr>
 		{% endfor %}
 		</tbody>
 	</table>
