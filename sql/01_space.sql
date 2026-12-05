@@ -17,6 +17,7 @@ INSERT INTO rooms (room_code, room_name, floor, capacity, equipment, description
 -- ==================== 4F 空間 ====================
 ('457', '一般教室', '4F', 60, '單槍投影機、講桌電腦、冷氣', '管理學院四樓一般教室。', 'https://pannellum.org/images/alma.jpg', 6.5, 43.0),
 ('451', '研討室', '4F', 20, '會議桌椅、投影設備、白板', '管理學院四樓小型研討空間。', 'https://pannellum.org/images/bma-1.jpg', 6.5, 79.0),
+('441', '研討室', '4F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院四樓一般教室。', 'https://pannellum.org/images/alma.jpg', 25.1, 84.0),
 ('443', '一般教室', '4F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院四樓一般教室。', 'https://pannellum.org/images/alma.jpg', 16.0, 88.0),
 ('432', '國企系會議室', '4F', 20, '會議長桌、投影螢幕、視訊設備', '國企系專用會議空間。', 'https://pannellum.org/images/cerro-toco-0.jpg', 62.5, 88.0),
 ('427', '會議室', '4F', 40, '大型會議桌、單槍投影機、麥克風', '管理學院四樓中型會議室。', 'https://pannellum.org/images/bma-1.jpg', 83.0, 88.0),
@@ -54,6 +55,7 @@ INSERT INTO rooms (room_code, room_name, floor, capacity, equipment, description
 ('115', '一般教室', '1F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院一樓一般教室。', 'https://pannellum.org/images/alma.jpg', 94.5, 65.0),
 ('113', '一般教室', '1F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院一樓一般教室。', 'https://pannellum.org/images/alma.jpg', 94.5, 53.0),
 ('112', '一般教室', '1F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院一樓一般教室。', 'https://pannellum.org/images/alma.jpg', 94.5, 42.0),
+('106', '人工智慧與物聯網實驗室', '1F', 50, '單槍投影機、講桌電腦、冷氣', '管理學院一樓一般教室。', 'https://pannellum.org/images/alma.jpg', 75.0, 32.0),
 
 -- ==================== B1 空間 ====================
 ('B15', '未來教室', 'B1', 40, '互動式觸控大螢幕、移動式討論桌椅、視訊廣播設備', '管理學院地下一樓創新數位互動未來教室。', 'https://pannellum.org/images/cerro-toco-0.jpg', 94.5, 69.0),

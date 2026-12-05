@@ -8,24 +8,30 @@
 <style>
 	#panorama { width: 100%; height: 450px; border-radius: 12px; border: 1px solid #cbd5e1; margin: 16px 0; }
 	.info-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+	.course-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+	.course-table th, .course-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+	.course-table th { background: #f8fafc; color: #475569; font-weight: 600; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
 	<div>
 		<a href="/space/" style="font-size: 14px; color: #64748b; text-decoration: none;">← 返回空間列表</a>
 		<h2 style="margin-top: 4px;">{{ room.floor }}｜{{ room.room_code }} {{ room.room_name }}</h2>
 	</div>
 
-	{% if user and user.role == 'admin' %}
-	<div style="display: flex; gap: 8px;">
+	<div style="display: flex; gap: 8px; align-items: center;">
+		<!-- 連到借用模組的該教室週行事曆 -->
+		<a class="btn sm" href="/space/{{ room.id }}/calendar">預約這間</a>
+
+		{% if user and user.role == 'admin' %}
 		<a class="btn ghost sm" href="/space/{{ room.id }}/edit">編輯教室</a>
-		<form action="/space/{{ room.id }}/delete" method="post" onsubmit="return confirm('確定要刪除這間教室嗎？');">
+		<form action="/space/{{ room.id }}/delete" method="post" onsubmit="return confirm('確定要刪除這間教室嗎？');" style="margin: 0;">
 			<button type="submit" class="btn sm" style="background: #dc2626; border-color: #dc2626;">刪除教室</button>
 		</form>
+		{% endif %}
 	</div>
-	{% endif %}
 </div>
 
 <!-- 360 全景瀏覽區 -->
@@ -49,5 +55,41 @@
 	<p><strong>容納人數：</strong>{{ room.capacity }} 人</p>
 	<p><strong>硬體設備：</strong>{{ room.equipment or '無' }}</p>
 	<p><strong>空間說明：</strong>{{ room.description or '無' }}</p>
+</div>
+
+<!-- 每週上課時段（串接 courses 表） -->
+<div class="info-box">
+	<div style="display: flex; justify-content: space-between; align-items: center;">
+		<h3 style="margin: 0;">每週固定上課時段</h3>
+		<span style="font-size: 13px; color: #64748b;">上課時段不開放一般借用</span>
+	</div>
+
+	{% if courses %}
+	{% set week_names = {1: '星期一', 2: '星期二', 3: '星期三', 4: '星期四', 5: '星期五', 6: '星期六', 7: '星期日'} %}
+	<table class="course-table">
+		<thead>
+			<tr>
+				<th>星期</th>
+				<th>上課時間</th>
+				<th>課程名稱</th>
+				<th>授課教師</th>
+				<th>年級</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for c in courses %}
+			<tr>
+				<td>{{ week_names.get(c.weekday, c.weekday) }}</td>
+				<td>{{ c.start_time.strftime('%H:%M') }} ～ {{ c.end_time.strftime('%H:%M') }}</td>
+				<td><strong>{{ c.title }}</strong></td>
+				<td>{{ c.teacher_name }}</td>
+				<td>{{ c.grade or '-' }}</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+	{% else %}
+	<p style="color: #64748b; margin-top: 12px; margin-bottom: 0;">目前此教室無排定固定課程。</p>
+	{% endif %}
 </div>
 {% endblock %}

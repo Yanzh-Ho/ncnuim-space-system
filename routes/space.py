@@ -625,11 +625,33 @@ async def roomDetail(
             status_code=302
         )
 
+    # 查詢這間教室的每週上課時段（串接排課模組 courses 表，並 JOIN users 取得老師姓名）
+    cur = await db.execute(
+        """
+        SELECT
+            c.cid,
+            c.title,
+            c.weekday,
+            c.start_time,
+            c.end_time,
+            c.grade,
+            COALESCE(u.name, c.teacher) AS teacher_name
+        FROM courses c
+        LEFT JOIN users u ON c.teacher = u.id
+        WHERE c.room_code = %s
+        ORDER BY c.weekday, c.start_time;
+        """,
+        (room["room_code"],)
+    )
+
+    courses = await cur.fetchall()
+
     return templates.TemplateResponse(
         name="space/detail.html",
         request=request,
         context={
             "user": user,
-            "room": room
+            "room": room,
+            "courses": courses
         }
     )
