@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS items (
 -- 2. 空間預約資料表
 CREATE TABLE IF NOT EXISTS space_bookings (
     id SERIAL PRIMARY KEY,
-    space_id INTEGER NOT NULL,
+    room_id INTEGER NOT NULL,
     user_id VARCHAR(20) NOT NULL,
     start_time TIMESTAMP NOT NULL,
     end_time TIMESTAMP NOT NULL,
@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS space_bookings (
     reviewed_by VARCHAR(20),
     reviewed_at TIMESTAMP,
 
-    CONSTRAINT fk_booking_space
-        FOREIGN KEY (space_id) REFERENCES spaces(id),
+    CONSTRAINT fk_booking_room
+        FOREIGN KEY (room_id) REFERENCES rooms(id),
 
     CONSTRAINT fk_booking_user
         FOREIGN KEY (user_id) REFERENCES users(id),
