@@ -11,10 +11,13 @@ router = APIRouter()
 templates = Jinja2Templates(directory="templates")
 
 
+# ==========================================
 # 預約申請頁面
-@router.get("/{space_id}/new")
+# ==========================================
+
+@router.get("/{room_id}/new")
 async def booking_form(
-    space_id: int,
+    room_id: int,
     request: Request,
     user=Depends(chkLogin()),
     db=Depends(getDB)
@@ -23,16 +26,22 @@ async def booking_form(
     start_time = request.query_params.get("start_time")
 
     async with db.cursor() as cursor:
-        # 查詢教室
+
+        # 查詢教室（改用 rooms）
         await cursor.execute("""
-            SELECT id, name, location, capacity
-            FROM spaces
+            SELECT
+                id,
+                room_code,
+                room_name AS name,
+                floor AS location,
+                capacity
+            FROM rooms
             WHERE id = %s
-        """, (space_id,))
+        """, (room_id,))
 
-        space = await cursor.fetchone()
+        room = await cursor.fetchone()
 
-        if space is None:
+        if room is None:
             raise HTTPException(
                 status_code=404,
                 detail="找不到此教室"
@@ -53,7 +62,8 @@ async def booking_form(
         request=request,
         name="booking_form.html",
         context={
-            "space": space,
+            "space": room,
+            "room": room,
             "user": user,
             "booking_date": booking_date,
             "start_time": start_time,
@@ -62,10 +72,13 @@ async def booking_form(
     )
 
 
+# ==========================================
 # 送出預約申請
-@router.post("/{space_id}/create")
+# ==========================================
+
+@router.post("/{room_id}/create")
 async def create_booking(
-    space_id: int,
+    room_id: int,
     request: Request,
     booking_date: str = Form(...),
     start_time: str = Form(...),
@@ -120,7 +133,10 @@ async def create_booking(
     for item_id_text in selected_items:
         try:
             item_id = int(item_id_text)
-            quantity = int(form_data.get(f"quantity_{item_id}", "1"))
+            quantity = int(
+                form_data.get(f"quantity_{item_id}", "1")
+            )
+
         except (ValueError, TypeError):
             raise HTTPException(
                 status_code=400,
@@ -145,43 +161,59 @@ async def create_booking(
     async with db.transaction():
         async with db.cursor() as cursor:
 
-            # 確認教室存在
+           # 1. 確認教室存在並取得 room_code（改用 rooms）
             await cursor.execute("""
-                SELECT id
-                FROM spaces
+                SELECT id, room_code
+                FROM rooms
                 WHERE id = %s
-            """, (space_id,))
+            """, (room_id,))
 
-            space = await cursor.fetchone()
+            room = await cursor.fetchone()
 
-            if space is None:
+            if room is None:
                 raise HTTPException(
                     status_code=404,
                     detail="找不到此教室"
                 )
 
-            # 檢查教室預約時間是否衝突
+            # 2. 檢查是否撞到上課時間（比對 courses 表）
+            await cursor.execute("""
+                SELECT title, start_time, end_time
+                FROM courses
+                WHERE room_code = %s
+                  AND weekday = EXTRACT(ISODOW FROM %s::date)
+                  AND start_time < %s::time
+                  AND end_time > %s::time
+                LIMIT 1
+            """, (
+                room["room_code"],
+                start_datetime.date(),
+                end_datetime.time(),
+                start_datetime.time()
+            ))
+
+            course_conflict = await cursor.fetchone()
+
+            if course_conflict:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"此時段為上課時間（{course_conflict['title']}），無法預約"
+                )
+
+            # 3. 檢查教室預約時間是否衝突
             await cursor.execute("""
                 SELECT id
                 FROM space_bookings
-                WHERE space_id = %s
+                WHERE room_id = %s
                   AND status IN ('approved', 'pending')
                   AND start_time < %s
                   AND end_time > %s
                 LIMIT 1
             """, (
-                space_id,
+                room_id,
                 end_datetime,
                 start_datetime
             ))
-
-            conflict = await cursor.fetchone()
-
-            if conflict:
-                raise HTTPException(
-                    status_code=409,
-                    detail="此時段已有人預約，請選擇其他時間"
-                )
 
             # 檢查物品數量
             for item_id, quantity in booking_items:
@@ -220,7 +252,9 @@ async def create_booking(
 
                 borrowed = await cursor.fetchone()
 
-                remaining = item["total_quantity"] - borrowed["borrowed"]
+                remaining = (
+                    item["total_quantity"] - borrowed["borrowed"]
+                )
 
                 if quantity > remaining:
                     raise HTTPException(
@@ -228,10 +262,10 @@ async def create_booking(
                         detail=f"物品編號 {item_id} 數量不足，目前可借 {remaining} 件"
                     )
 
-            # 新增教室預約
+            # 新增教室預約（使用 room_id）
             await cursor.execute("""
                 INSERT INTO space_bookings (
-                    space_id,
+                    room_id,
                     user_id,
                     start_time,
                     end_time,
@@ -241,7 +275,7 @@ async def create_booking(
                 VALUES (%s, %s, %s, %s, %s, 'pending')
                 RETURNING id
             """, (
-                space_id,
+                room_id,
                 user["id"],
                 start_datetime,
                 end_datetime,
@@ -268,10 +302,11 @@ async def create_booking(
 
     # 送出成功，返回教室週行事曆
     return RedirectResponse(
-        url=f"/space/{space_id}/calendar",
+        url=f"/space/{room_id}/calendar",
         status_code=303
     )
- 
+
+
 # ==========================================
 # 使用者查看自己的預約與借用紀錄
 # ==========================================
@@ -284,18 +319,18 @@ async def booking_history(
 ):
     async with db.cursor() as cursor:
 
-        # 1. 查詢自己的教室預約紀錄
+       # 1. 查詢自己的教室預約紀錄
         await cursor.execute("""
             SELECT
                 b.id AS booking_id,
-                s.name AS space_name,
-                s.location,
+                r.room_name AS space_name,
+                r.floor AS location,
                 b.start_time,
                 b.end_time,
                 b.purpose,
                 b.status
             FROM space_bookings b
-            JOIN spaces s ON b.space_id = s.id
+            JOIN rooms r ON b.room_id = r.id
             WHERE b.user_id = %s
             ORDER BY b.start_time DESC
         """, (user["id"],))
@@ -362,15 +397,15 @@ async def admin_booking_history(
         await cursor.execute("""
             SELECT
                 b.id AS booking_id,
-                s.name AS space_name,
-                s.location,
+                r.room_name AS space_name,
+                r.floor AS location,
                 b.start_time,
                 b.end_time,
                 b.purpose,
                 b.status,
                 u.name AS applicant
             FROM space_bookings b
-            JOIN spaces s ON b.space_id = s.id
+            JOIN rooms r ON b.room_id = r.id
             JOIN users u ON b.user_id = u.id
             ORDER BY b.start_time DESC
         """)
@@ -418,4 +453,3 @@ async def admin_booking_history(
             "is_admin": True
         }
     )
-

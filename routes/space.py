@@ -1,5 +1,4 @@
-﻿
-import os
+﻿import os
 import shutil
 
 from datetime import date, datetime, time, timedelta
@@ -86,7 +85,7 @@ async def spaceList(
 # ============================================================
 
 # 2. 空間列表
-# 使用 spaces 資料表
+# 改用 rooms 資料表
 # 需要登入
 
 @router.get("/spaces")
@@ -100,12 +99,13 @@ async def space_list(
         """
         SELECT
             id,
-            name,
-            location,
+            room_code,
+            room_name AS name,
+            floor AS location,
             capacity,
             description
-        FROM spaces
-        ORDER BY id;
+        FROM rooms
+        ORDER BY floor, room_code;
         """
     )
 
@@ -122,32 +122,33 @@ async def space_list(
 
 
 # 3. 空間預約週行事曆
-# 使用 spaces 和 space_bookings 資料表
+# 改用 rooms、space_bookings 與 courses 資料表
 
-@router.get("/{space_id}/calendar")
+@router.get("/{room_id}/calendar")
 async def space_calendar(
-    space_id: int,
+    room_id: int,
     request: Request,
     user=Depends(chkLogin()),
     db=Depends(getDB)
 ):
 
     # --------------------------------------------------------
-    # 取得空間資料
+    # 取得教室資料（改用 rooms）
     # --------------------------------------------------------
 
     cur = await db.execute(
         """
         SELECT
             id,
-            name,
-            location,
+            room_code,
+            room_name AS name,
+            floor AS location,
             capacity,
             description
-        FROM spaces
+        FROM rooms
         WHERE id = %s;
         """,
-        (space_id,)
+        (room_id,)
     )
 
     space = await cur.fetchone()
@@ -155,7 +156,7 @@ async def space_calendar(
     if space is None:
         raise HTTPException(
             status_code=404,
-            detail="找不到此空間"
+            detail="找不到此教室"
         )
 
     # --------------------------------------------------------
@@ -206,14 +207,14 @@ async def space_calendar(
     )
 
     # --------------------------------------------------------
-    # 查詢該空間本週預約紀錄
+    # 查詢該教室本週預約紀錄（改用 b.room_id）
     # --------------------------------------------------------
 
     cur = await db.execute(
         """
         SELECT
             b.id,
-            b.space_id,
+            b.room_id,
             b.user_id,
             u.name AS applicant,
             b.start_time,
@@ -223,19 +224,44 @@ async def space_calendar(
         FROM space_bookings b
         JOIN users u
             ON b.user_id = u.id
-        WHERE b.space_id = %s
+        WHERE b.room_id = %s
           AND b.start_time < %s
           AND b.end_time > %s
         ORDER BY b.start_time;
         """,
         (
-            space_id,
+            room_id,
             week_end,
             week_start
         )
     )
 
     bookings = await cur.fetchall()
+
+    # --------------------------------------------------------
+    # 查詢該教室每週固定上課時段（比對 room_code）
+    # --------------------------------------------------------
+
+    cur = await db.execute(
+        """
+        SELECT
+            c.cid,
+            c.title,
+            c.weekday,
+            c.start_time,
+            c.end_time,
+            c.grade,
+            COALESCE(u.name, c.teacher) AS teacher_name
+        FROM courses c
+        LEFT JOIN users u
+            ON c.teacher = u.id
+        WHERE c.room_code = %s
+        ORDER BY c.weekday, c.start_time;
+        """,
+        (space["room_code"],)
+    )
+
+    courses = await cur.fetchall()
 
     # --------------------------------------------------------
     # 建立每小時行事曆
@@ -263,6 +289,21 @@ async def space_calendar(
                 time(hour + 1, 0)
             )
 
+            # 1. 檢查此時段是否有課程（day.isoweekday() 為 1~7）
+            slot_courses = []
+            day_weekday = day.isoweekday()
+            slot_time_start = time(hour, 0)
+            slot_time_end = time(hour + 1, 0)
+
+            for course in courses:
+                if (
+                    course["weekday"] == day_weekday
+                    and course["start_time"] < slot_time_end
+                    and course["end_time"] > slot_time_start
+                ):
+                    slot_courses.append(course)
+
+            # 2. 檢查此時段是否有預約紀錄
             slot_bookings = []
 
             for booking in bookings:
@@ -282,6 +323,7 @@ async def space_calendar(
                     slot_bookings.append(booking)
 
             row["cells"].append({
+                "courses": slot_courses,
                 "bookings": slot_bookings,
                 "date": day.strftime("%Y-%m-%d"),
                 "start_time": f"{hour:02d}:00"
@@ -301,6 +343,7 @@ async def space_calendar(
             "week_dates": week_dates,
             "week_offset": week_offset,
             "bookings": bookings,
+            "courses": courses,
             "calendar_rows": calendar_rows,
             "user": user
         }
