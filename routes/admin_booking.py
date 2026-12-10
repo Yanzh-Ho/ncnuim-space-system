@@ -25,8 +25,8 @@ async def admin_booking_list(
         await cursor.execute("""
             SELECT
                 b.id,
-                b.space_id,
-                s.name AS space_name,
+                b.room_id,
+                r.room_name AS space_name,
                 u.name AS applicant,
                 b.start_time,
                 b.end_time,
@@ -34,7 +34,7 @@ async def admin_booking_list(
                 b.status,
                 b.created_at
             FROM space_bookings b
-            JOIN spaces s ON b.space_id = s.id
+            JOIN rooms r ON b.room_id = r.id
             JOIN users u ON b.user_id = u.id
             WHERE b.status IN ('pending', 'approved')
             ORDER BY
