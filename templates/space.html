@@ -1,164 +1,268 @@
-
 {% extends "base.html" %}
 
-{% block title %}空間預約{% endblock %}
+{% block title %}空間預約｜IM Space{% endblock %}
 
-{% block content %}
-
+{% block head %}
 <style>
-    /* 整體標題 */
+    /* 頁面標題 */
     .page-title {
-        margin-bottom: 25px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 20px;
     }
 
     .page-title h1 {
-        color: #263b5c;
-        margin-bottom: 8px;
+        color: #1e293b;
+        margin: 0 0 6px 0;
+        font-size: 26px;
     }
 
     .page-title p {
-        color: #777;
+        color: #64748b;
         font-size: 14px;
-    }
-
-    /* 預約紀錄卡片 */
-    .history-card {
-        border: 1px solid #ddd;
-        border-radius: 10px;
-        padding: 22px;
-        background: white;
-        margin-bottom: 30px;
-        transition: 0.2s;
-    }
-
-    .history-card:hover {
-        border-color: #7188a8;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.07);
-    }
-
-    .history-card h2 {
-        color: #263b5c;
-        margin-top: 0;
-        margin-bottom: 10px;
-    }
-
-    .history-card p {
-        color: #666;
-        font-size: 14px;
-        margin-bottom: 15px;
+        margin: 0;
     }
 
     /* 統一按鈕 */
     .space-btn {
         display: inline-block;
-        margin-top: 10px;
-        padding: 9px 18px;
-        background: #344d70;
+        padding: 9px 16px;
+        background: #155D9A;
         color: white;
-        text-decoration: none;
-        border-radius: 5px;
-        font-size: 14px;
+        text-decoration: none !important;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
         transition: 0.2s;
+        border: 1px solid #155D9A;
+        text-align: center;
     }
 
     .space-btn:hover {
-        background: #263b5c;
+        background: #124B7C;
+        border-color: #124B7C;
+        color: white;
+        text-decoration: none !important;
+        transform: translateY(-1px);
+    }
+
+    .space-btn:active {
+        background: #104978;
+        border-color: #104978;
+        color: white;
+        transform: translateY(0);
+    }
+
+    /* 預約紀錄按鈕 */
+    .history-btn {
+        background: white;
+        color: #1e40af;
+        border: 1px solid #1e40af;
+    }
+
+    .history-btn:hover {
+        background: #eff6ff;
+        border-color: #1e40af;
+        color: #1e40af;
+        transform: translateY(-1px);
+    }
+
+    .history-btn:active {
+        background: #dbeafe;
+        border-color: #1e40af;
+        color: #1e40af;
+        transform: translateY(0);
+    }
+
+    /* 分隔線 */
+    .section-divider {
+        border: none;
+        border-top: 1px solid #e2e8f0;
+        margin: 22px 0;
+    }
+
+    /* 可預約空間標題 */
+    .section-title {
+        color: #1e293b;
+        font-size: 21px;
+        margin-bottom: 8px;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 14px;
+        margin-bottom: 18px;
     }
 
     /* 教室列表 */
     .space-list {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 20px;
-        margin-top: 25px;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+        align-items: stretch;
     }
 
+    /* 教室卡片 */
     .space-card {
-        border: 1px solid #ddd;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid #e2e8f0;
         border-radius: 10px;
-        padding: 22px;
-        background: white;
-        transition: 0.2s;
+        padding: 18px;
+        background: #fff;
+        transition: border-color 0.2s, box-shadow 0.2s;
+        min-width: 0;
     }
 
-    .space-card:hover {
-        border-color: #7188a8;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.07);
+    /* 樓層與人數 */
+    .space-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
     }
 
+    .floor-label {
+        background: #e0e7ff;
+        color: #3b54a5;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: bold;
+    }
+
+    .capacity-label {
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    /* 教室名稱 */
     .space-card h3 {
-        color: #263b5c;
-        margin-bottom: 15px;
+        color: #1e293b;
+        font-size: 18px;
+        margin: 0 0 12px 0;
+        line-height: 1.5;
+        min-height: 27px;
+        overflow-wrap: anywhere;
     }
 
+    /* 教室資訊 */
     .space-info {
-        color: #666;
+        color: #475569;
         line-height: 1.9;
         font-size: 14px;
+        flex: 1;
     }
 
+    .space-info p {
+        margin: 0 0 8px 0;
+    }
+
+    /* 週行事曆按鈕區 */
+    .space-action {
+        margin-top: auto;
+        padding-top: 12px;
+    }
+
+    /* 沒有教室資料 */
     .empty-message {
         padding: 25px;
-        border: 1px solid #ddd;
-        border-radius: 8px;
-        color: #777;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        color: #64748b;
         background: white;
+        text-align: center;
+    }
+
+    /* 手機版 */
+    @media (max-width: 600px) {
+        .page-title {
+            align-items: flex-start;
+        }
+
+        .space-list {
+            grid-template-columns: 1fr;
+        }
     }
 </style>
+{% endblock %}
 
 
-<!-- 頁面標題 -->
-<div class="page-title">
-    <h1>空間預約系統</h1>
-  
-	<a href="/booking/history" class="space-btn">
-        查詢預約與借用紀錄
-    </a>
-</div>
+{% block content %}
 
-<hr>
+
 
 
 <!-- 可預約空間 -->
-<h2 style="color:#263b5c;">可預約空間</h2>
-  <p>選擇需要使用的空間，查看週行事曆並進行預約。</p>
+<h2 class="section-title">可預約空間</h2><a href="/booking/history" class="space-btn history-btn">
+        查詢預約與借用紀錄
+    </a>
+
+<p class="section-description">
+    選擇教室，查看該空間的每週使用情況並進行預約。
+</p>
+
 
 {% if spaces %}
 
-    <div class="space-list">
+<div class="space-list">
 
-        {% for space in spaces %}
+    {% for space in spaces %}
 
-            <div class="space-card">
+    <div class="space-card">
 
-                <h3>{{ space.name }}</h3>
+        <!-- 樓層與容納人數 -->
+        <div class="space-top">
+            <span class="floor-label">
+                {{ space.location }}
+            </span>
 
-                <div class="space-info">
+            <span class="capacity-label">
+                容納 {{ space.capacity }} 人
+            </span>
+        </div>
 
-                    <p>位置：{{ space.location }}</p>
+        <!-- 教室名稱 -->
+        <h3>
+            {{ space.room_code }} {{ space.name }}
+        </h3>
 
-                    <p>容納人數：{{ space.capacity }} 人</p>
+        <!-- 教室資訊 -->
+        <div class="space-info">
 
-                    <p>介紹：{{ space.description or "暫無介紹" }}</p>
+            <p>
+                <strong>位置：</strong>{{ space.location }}
+            </p>
 
-                </div>
+            <p>
+                <strong>介紹：</strong>{{ space.description or "暫無介紹" }}
+            </p>
 
-                <a class="space-btn"
-                   href="/space/{{ space.id }}/calendar">
-                    查看週行事曆
-                </a>
+        </div>
 
-            </div>
-
-        {% endfor %}
+        <!-- 查看週行事曆 -->
+        <div class="space-action">
+            <a class="space-btn"
+               href="/space/{{ space.id }}/calendar">
+                查看週行事曆
+            </a>
+        </div>
 
     </div>
+
+    {% endfor %}
+
+</div>
 
 {% else %}
 
-    <div class="empty-message">
-        目前沒有可預約的空間。
-    </div>
+<div class="empty-message">
+    目前沒有可預約的空間。
+</div>
 
 {% endif %}
 
