@@ -61,7 +61,13 @@ CREATE TABLE IF NOT EXISTS space_bookings (
         ))
 );
 
-
+-- 舊版資料庫補上鑰匙欄位（表已經存在時使用）
+ALTER TABLE space_bookings
+    ADD COLUMN IF NOT EXISTS key_borrowed_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS key_borrowed_by VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS key_returned_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS key_returned_by VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS key_return_note TEXT;
 -- 3. 預約物品明細資料表
 CREATE TABLE IF NOT EXISTS booking_items (
     id SERIAL PRIMARY KEY,
