@@ -1,4 +1,3 @@
-```sql
 -- ============================================
 -- 02_booking.sql
 -- 預約借用模組資料表
@@ -114,4 +113,3 @@ SELECT setval(
     COALESCE((SELECT MAX(id) FROM items), 1),
     EXISTS (SELECT 1 FROM items)
 );
-```
