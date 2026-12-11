@@ -1,4 +1,4 @@
-
+```sql
 -- ============================================
 -- 02_booking.sql
 -- 預約借用模組資料表
@@ -30,11 +30,24 @@ CREATE TABLE IF NOT EXISTS space_bookings (
     reviewed_by VARCHAR(20),
     reviewed_at TIMESTAMP,
 
+    -- 鑰匙借用與歸還紀錄
+    key_borrowed_at TIMESTAMP,
+    key_borrowed_by VARCHAR(20),
+    key_returned_at TIMESTAMP,
+    key_returned_by VARCHAR(20),
+    key_return_note TEXT,
+
     CONSTRAINT fk_booking_room
         FOREIGN KEY (room_id) REFERENCES rooms(id),
 
     CONSTRAINT fk_booking_user
         FOREIGN KEY (user_id) REFERENCES users(id),
+
+    CONSTRAINT fk_key_borrowed_by
+        FOREIGN KEY (key_borrowed_by) REFERENCES users(id),
+
+    CONSTRAINT fk_key_returned_by
+        FOREIGN KEY (key_returned_by) REFERENCES users(id),
 
     CONSTRAINT chk_booking_time
         CHECK (end_time > start_time),
@@ -95,3 +108,4 @@ SELECT setval(
     COALESCE((SELECT MAX(id) FROM items), 1),
     EXISTS (SELECT 1 FROM items)
 );
+```
