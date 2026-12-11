@@ -17,6 +17,22 @@
 <body>
     {% set path = request.url.path %}
 
+    {# 提示條：main.py 把訊息放在 session["flash"]，這裡顯示一次後就 pop 掉 #}
+    {% set flash = request.session.pop('flash', None) %}
+    {% if flash %}
+    <div class="toast" id="toast" role="alert">
+        <span>⚠️ {{ flash }}</span>
+        <button type="button" onclick="this.parentElement.remove()" aria-label="關閉">✕</button>
+    </div>
+    <script>
+        // 4 秒後自動淡出
+        setTimeout(() => {
+            const t = document.getElementById("toast");
+            if (t) { t.classList.add("hide"); setTimeout(() => t.remove(), 400); }
+        }, 4000);
+    </script>
+    {% endif %}
+
     <!-- ===== 導覽列 ===== -->
     <header class="topbar">
         <div class="inner">

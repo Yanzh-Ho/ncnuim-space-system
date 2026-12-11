@@ -1,5 +1,8 @@
 from fastapi import Request, HTTPException
 
+# 身分代號 → 中文，用來組權限錯誤訊息
+ROLE_NAMES = {"admin": "管理員", "teacher": "老師", "student": "學生"}
+
 
 def currentUser(request: Request):
 	"""拿目前登入的人，沒登入回傳 None（不擋人，給公開頁面用）"""
@@ -18,6 +21,8 @@ def chkLogin(*roles):
 		if loginUser is None:
 			raise HTTPException(status_code=401, detail="請先登入")
 		if roles and loginUser["role"] not in roles:
-			raise HTTPException(status_code=403, detail="沒有權限")
+			# 例如 chkLogin("teacher", "admin") → 「沒有權限：這個功能只有老師和管理員可以使用」
+			who = "和".join(ROLE_NAMES[r] for r in roles)
+			raise HTTPException(status_code=403, detail=f"沒有權限：這個功能只有{who}可以使用")
 		return loginUser
 	return checker

@@ -58,6 +58,7 @@ async def home(request: Request, user=Depends(currentUser)):
 
 
 # 沒登入（401）→ 自動跳到登入頁
+# 沒權限（403）→ 跳回剛剛的頁面，上方跳出提示條（訊息先存在 session，base.html 顯示一次就清掉）
 @app.exception_handler(HTTPException)
 async def authRedirect(request: Request, exc: HTTPException):
     if exc.status_code == 401:
@@ -65,6 +66,14 @@ async def authRedirect(request: Request, exc: HTTPException):
             url="/account/login",
             status_code=302
         )
+
+    if exc.status_code == 403:
+        request.session["flash"] = exc.detail
+        back = request.headers.get("referer") or "/"
+        # 只跳回本站的頁面；如果來源就是被擋的這頁（例如重新整理），改回首頁，避免一直繞圈
+        if not back.startswith(str(request.base_url)) or back.split("?")[0] == str(request.url).split("?")[0]:
+            back = "/"
+        return RedirectResponse(url=back, status_code=303)
 
     return await http_exception_handler(request, exc)
 
