@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter, Request, Depends, HTTPException, Form
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse
 
 from db import getDB
 from auth import chkLogin
@@ -11,7 +11,7 @@ templates = Jinja2Templates(directory="templates")
 
 
 # ==========================================
-# 管理員查看預約（待審核＋已核准）
+# 管理員查看預約
 # ==========================================
 
 @router.get("/bookings")
@@ -21,6 +21,7 @@ async def admin_booking_list(
     db=Depends(getDB)
 ):
     async with db.cursor() as cursor:
+
         await cursor.execute("""
             SELECT
                 b.id,
@@ -28,18 +29,18 @@ async def admin_booking_list(
                 r.room_code,
                 r.room_name AS space_name,
                 r.floor AS location,
-
                 u.name AS applicant,
                 b.start_time,
                 b.end_time,
                 b.purpose,
                 b.status,
+                b.review_comment,
                 b.created_at,
 
-                -- 教室鑰匙領用／歸還紀錄
                 b.key_borrowed_at,
                 b.key_borrowed_by,
                 kbu.name AS key_borrowed_admin,
+
                 b.key_returned_at,
                 b.key_returned_by,
                 kru.name AS key_returned_admin,
@@ -55,33 +56,37 @@ async def admin_booking_list(
             LEFT JOIN users kru
                 ON b.key_returned_by = kru.id
 
-            WHERE b.status IN ('pending', 'approved')
+            WHERE b.status IN ('pending', 'approved', 'rejected')
 
             ORDER BY
                 CASE
                     WHEN b.status = 'pending' THEN 1
                     WHEN b.status = 'approved' THEN 2
+                    WHEN b.status = 'rejected' THEN 3
                 END,
                 b.created_at DESC
         """)
 
         bookings = await cursor.fetchall()
 
-        # 查詢每筆預約的物品及借出歸還紀錄
         for booking in bookings:
+
             await cursor.execute("""
                 SELECT
                     bi.id AS booking_item_id,
                     bi.item_id,
                     i.name AS item_name,
                     bi.quantity,
+
                     bi.borrowed_at,
                     bi.borrowed_by,
                     bu.name AS borrowed_admin,
+
                     bi.returned_at,
                     bi.returned_by,
-                    bi.return_note,
-                    ru.name AS returned_admin
+                    ru.name AS returned_admin,
+
+                    bi.return_note
 
                 FROM booking_items bi
                 JOIN items i ON bi.item_id = i.id
@@ -93,6 +98,7 @@ async def admin_booking_list(
                     ON bi.returned_by = ru.id
 
                 WHERE bi.booking_id = %s
+
                 ORDER BY i.id
             """, (booking["id"],))
 
@@ -119,9 +125,11 @@ async def approve_booking(
     db=Depends(getDB)
 ):
     async with db.cursor() as cursor:
+
         await cursor.execute("""
             UPDATE space_bookings
-            SET status = 'approved',
+            SET
+                status = 'approved',
                 reviewed_by = %s,
                 reviewed_at = CURRENT_TIMESTAMP,
                 review_comment = NULL
@@ -132,19 +140,19 @@ async def approve_booking(
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=404,
-                detail="找不到待審核的預約"
+                detail="找不到待審核的預約，或此預約已經處理"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
+    return JSONResponse({
+        "success": True,
+        "message": "預約已核准"
+    })
 
 
 # ==========================================
-# 管理員退件預約
+# 管理員拒絕預約
 # ==========================================
 
 @router.post("/bookings/{booking_id}/reject")
@@ -157,13 +165,15 @@ async def reject_booking(
     if not review_comment.strip():
         raise HTTPException(
             status_code=400,
-            detail="請填寫退件原因"
+            detail="請填寫拒絕原因"
         )
 
     async with db.cursor() as cursor:
+
         await cursor.execute("""
             UPDATE space_bookings
-            SET status = 'rejected',
+            SET
+                status = 'rejected',
                 review_comment = %s,
                 reviewed_by = %s,
                 reviewed_at = CURRENT_TIMESTAMP
@@ -178,19 +188,19 @@ async def reject_booking(
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=404,
-                detail="找不到待審核的預約"
+                detail="找不到待審核的預約，或此預約已經處理"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
+    return JSONResponse({
+        "success": True,
+        "message": "預約已拒絕"
+    })
 
 
 # ==========================================
-# 管理員確認借出教室鑰匙
+# 管理員借出教室鑰匙
 # ==========================================
 
 @router.post("/bookings/{booking_id}/key/borrow")
@@ -202,60 +212,32 @@ async def borrow_key(
     async with db.cursor() as cursor:
 
         await cursor.execute("""
-            SELECT
-                id,
-                status,
-                key_borrowed_at,
-                key_returned_at
-            FROM space_bookings
-            WHERE id = %s
-        """, (booking_id,))
-
-        booking = await cursor.fetchone()
-
-        if not booking:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這筆預約"
-            )
-
-        if booking["status"] != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="只有已核准的預約才能領取鑰匙"
-            )
-
-        if booking["key_borrowed_at"] is not None:
-            raise HTTPException(
-                status_code=400,
-                detail="鑰匙已經借出"
-            )
-
-        await cursor.execute("""
             UPDATE space_bookings
-            SET key_borrowed_at = CURRENT_TIMESTAMP,
+            SET
+                key_borrowed_at = CURRENT_TIMESTAMP,
                 key_borrowed_by = %s
             WHERE id = %s
               AND status = 'approved'
               AND key_borrowed_at IS NULL
+              AND key_returned_at IS NULL
         """, (user["id"], booking_id))
 
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=400,
-                detail="鑰匙領用失敗，請重新確認狀態"
+                detail="鑰匙領用失敗，請確認預約狀態或鑰匙是否已借出"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
+    return JSONResponse({
+        "success": True,
+        "message": "鑰匙已借出"
+    })
 
 
 # ==========================================
-# 管理員確認歸還教室鑰匙
+# 管理員歸還教室鑰匙
 # ==========================================
 
 @router.post("/bookings/{booking_id}/key/return")
@@ -268,47 +250,13 @@ async def return_key(
     async with db.cursor() as cursor:
 
         await cursor.execute("""
-            SELECT
-                id,
-                status,
-                key_borrowed_at,
-                key_returned_at
-            FROM space_bookings
-            WHERE id = %s
-        """, (booking_id,))
-
-        booking = await cursor.fetchone()
-
-        if not booking:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這筆預約"
-            )
-
-        if booking["status"] != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="此預約目前不能歸還鑰匙"
-            )
-
-        if booking["key_borrowed_at"] is None:
-            raise HTTPException(
-                status_code=400,
-                detail="鑰匙尚未借出，不能歸還"
-            )
-
-        if booking["key_returned_at"] is not None:
-            raise HTTPException(
-                status_code=400,
-                detail="鑰匙已經歸還"
-            )
-
-        await cursor.execute("""
             UPDATE space_bookings
-            SET key_returned_at = CURRENT_TIMESTAMP,
+            SET
+                key_returned_at = CURRENT_TIMESTAMP,
                 key_returned_by = %s,
                 key_return_note = %s
             WHERE id = %s
+              AND status = 'approved'
               AND key_borrowed_at IS NOT NULL
               AND key_returned_at IS NULL
         """, (
@@ -320,19 +268,19 @@ async def return_key(
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=400,
-                detail="鑰匙歸還失敗，請重新確認狀態"
+                detail="鑰匙歸還失敗，請確認鑰匙是否已借出或已歸還"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
+    return JSONResponse({
+        "success": True,
+        "message": "鑰匙已歸還"
+    })
 
 
 # ==========================================
-# 管理員確認借出物品
+# 管理員借出物品
 # ==========================================
 
 @router.post("/bookings/items/{booking_item_id}/borrow")
@@ -344,61 +292,34 @@ async def borrow_item(
     async with db.cursor() as cursor:
 
         await cursor.execute("""
-            SELECT
-                bi.id,
-                bi.borrowed_at,
-                bi.returned_at,
-                b.status
-            FROM booking_items bi
-            JOIN space_bookings b
-                ON bi.booking_id = b.id
-            WHERE bi.id = %s
-        """, (booking_item_id,))
-
-        item = await cursor.fetchone()
-
-        if not item:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這筆借用物品"
-            )
-
-        if item["status"] != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="只有已核准的預約才能領用物品"
-            )
-
-        if item["borrowed_at"] is not None:
-            raise HTTPException(
-                status_code=400,
-                detail="此物品已經借出"
-            )
-
-        await cursor.execute("""
-            UPDATE booking_items
-            SET borrowed_at = CURRENT_TIMESTAMP,
+            UPDATE booking_items bi
+            SET
+                borrowed_at = CURRENT_TIMESTAMP,
                 borrowed_by = %s
-            WHERE id = %s
-              AND borrowed_at IS NULL
+            FROM space_bookings b
+            WHERE bi.booking_id = b.id
+              AND bi.id = %s
+              AND b.status = 'approved'
+              AND bi.borrowed_at IS NULL
+              AND bi.returned_at IS NULL
         """, (user["id"], booking_item_id))
 
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=400,
-                detail="物品借出失敗，請重新確認狀態"
+                detail="物品領用失敗，請確認預約狀態或物品是否已借出"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
+    return JSONResponse({
+        "success": True,
+        "message": "物品已借出"
+    })
 
 
 # ==========================================
-# 管理員確認歸還物品
+# 管理員歸還物品
 # ==========================================
 
 @router.post("/bookings/items/{booking_item_id}/return")
@@ -411,51 +332,17 @@ async def return_item(
     async with db.cursor() as cursor:
 
         await cursor.execute("""
-            SELECT
-                bi.id,
-                bi.borrowed_at,
-                bi.returned_at,
-                b.status
-            FROM booking_items bi
-            JOIN space_bookings b
-                ON bi.booking_id = b.id
-            WHERE bi.id = %s
-        """, (booking_item_id,))
-
-        item = await cursor.fetchone()
-
-        if not item:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這筆借用物品"
-            )
-
-        if item["status"] != "approved":
-            raise HTTPException(
-                status_code=400,
-                detail="此預約目前不能歸還"
-            )
-
-        if item["borrowed_at"] is None:
-            raise HTTPException(
-                status_code=400,
-                detail="此物品尚未借出，不能歸還"
-            )
-
-        if item["returned_at"] is not None:
-            raise HTTPException(
-                status_code=400,
-                detail="此物品已經歸還"
-            )
-
-        await cursor.execute("""
-            UPDATE booking_items
-            SET returned_at = CURRENT_TIMESTAMP,
+            UPDATE booking_items bi
+            SET
+                returned_at = CURRENT_TIMESTAMP,
                 returned_by = %s,
                 return_note = %s
-            WHERE id = %s
-              AND borrowed_at IS NOT NULL
-              AND returned_at IS NULL
+            FROM space_bookings b
+            WHERE bi.booking_id = b.id
+              AND bi.id = %s
+              AND b.status = 'approved'
+              AND bi.borrowed_at IS NOT NULL
+              AND bi.returned_at IS NULL
         """, (
             user["id"],
             return_note.strip(),
@@ -465,14 +352,12 @@ async def return_item(
         if cursor.rowcount == 0:
             raise HTTPException(
                 status_code=400,
-                detail="物品歸還失敗，請重新確認狀態"
+                detail="物品歸還失敗，請確認物品是否已借出或已歸還"
             )
 
     await db.commit()
 
-    return RedirectResponse(
-        url="/admin/bookings",
-        status_code=303
-    )
-
-    
+    return JSONResponse({
+        "success": True,
+        "message": "物品已歸還"
+    })

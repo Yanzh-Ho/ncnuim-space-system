@@ -214,6 +214,13 @@ async def create_booking(
                 end_datetime,
                 start_datetime
             ))
+            booking_conflict = await cursor.fetchone()
+
+            if booking_conflict:
+             raise HTTPException(
+                    status_code=409,
+                    detail="此教室在該時段已有人預約"
+             )
 
             # 檢查物品數量
             for item_id, quantity in booking_items:
@@ -311,6 +318,7 @@ async def create_booking(
 # 使用者查看自己的預約與借用紀錄
 # ==========================================
 
+
 @router.get("/history")
 async def booking_history(
     request: Request,
@@ -319,16 +327,23 @@ async def booking_history(
 ):
     async with db.cursor() as cursor:
 
-       # 1. 查詢自己的教室預約紀錄
+                # 1. 查詢自己的教室預約紀錄
         await cursor.execute("""
             SELECT
                 b.id AS booking_id,
-                r.room_name AS space_name,
+                r.room_code || ' ' || r.room_name AS space_name,
                 r.floor AS location,
                 b.start_time,
                 b.end_time,
                 b.purpose,
-                b.status
+                b.status,
+                b.review_comment,
+
+                -- 鑰匙借出與歸還紀錄
+                b.key_borrowed_at,
+                b.key_returned_at,
+                b.key_return_note
+
             FROM space_bookings b
             JOIN rooms r ON b.room_id = r.id
             WHERE b.user_id = %s
@@ -336,6 +351,8 @@ async def booking_history(
         """, (user["id"],))
 
         bookings = await cursor.fetchall()
+
+       
 
         # 2. 查詢自己的物品借用紀錄
         await cursor.execute("""
@@ -369,6 +386,20 @@ async def booking_history(
 
         records = await cursor.fetchall()
 
+    # 3. 將物品紀錄依照 booking_id 放進對應的預約
+    booking_map = {}
+
+    for booking in bookings:
+        booking["items"] = []
+        booking_map[booking["booking_id"]] = booking
+
+    for record in records:
+        booking_id = record["booking_id"]
+
+        if booking_id in booking_map:
+            booking_map[booking_id]["items"].append(record)
+
+    # 4. 顯示預約與借用紀錄
     return templates.TemplateResponse(
         request=request,
         name="booking_history.html",
@@ -379,6 +410,7 @@ async def booking_history(
             "is_admin": False
         }
     )
+
 
 
 # ==========================================
@@ -393,7 +425,7 @@ async def admin_booking_history(
 ):
     async with db.cursor() as cursor:
 
-        # 1. 查詢所有教室預約紀錄
+                # 1. 查詢所有教室預約紀錄
         await cursor.execute("""
             SELECT
                 b.id AS booking_id,
@@ -403,7 +435,14 @@ async def admin_booking_history(
                 b.end_time,
                 b.purpose,
                 b.status,
-                u.name AS applicant
+                b.review_comment,
+                u.name AS applicant,
+
+                -- 鑰匙借出與歸還紀錄
+                b.key_borrowed_at,
+                b.key_returned_at,
+                b.key_return_note
+
             FROM space_bookings b
             JOIN rooms r ON b.room_id = r.id
             JOIN users u ON b.user_id = u.id

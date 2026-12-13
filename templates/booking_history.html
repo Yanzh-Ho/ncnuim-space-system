@@ -5,197 +5,260 @@
 
 {% block content %}
 
+<style>
+    .booking-card {
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 24px;
+        background: #fff;
+    }
+
+    .booking-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+    }
+
+    .booking-section {
+        margin-top: 20px;
+    }
+
+    .booking-section h3 {
+        color: #155D9A;
+        margin-bottom: 10px;
+    }
+
+    .booking-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .booking-table th,
+    .booking-table td {
+        border: 1px solid #ddd;
+        padding: 10px;
+        text-align: center;
+    }
+
+    .booking-table th {
+        background: #f3f6f9;
+    }
+
+    .status {
+        font-weight: bold;
+    }
+
+    .approved { color: green; }
+    .pending { color: #d58b00; }
+    .rejected { color: red; }
+
+    .reject-box {
+        background: #fff1f1;
+        border-left: 4px solid #dc3545;
+        padding: 12px;
+        margin-top: 12px;
+        border-radius: 5px;
+    }
+
+    .empty {
+        color: #888;
+        padding: 12px;
+    }
+</style>
+
 <h1>我的預約與借用紀錄</h1>
 
 <p>登入者：{{ user.name }}</p>
 
 {% if is_admin %}
-    <p style="color:green;">
-        管理員模式：顯示所有使用者的預約與借用紀錄
-    </p>
+<p style="color:green;">
+    管理員模式：顯示所有使用者的預約與借用紀錄
+</p>
 {% else %}
-    <p>以下是你的個人預約與借用紀錄。</p>
+<p>以下是你的個人預約與借用紀錄。</p>
 {% endif %}
 
 <hr>
-
-<!-- =============================== -->
-<!-- 一、教室預約紀錄 -->
-<!-- =============================== -->
-
-<h2>一、教室預約紀錄</h2>
 
 {% if bookings %}
 
-<table border="1" cellpadding="10" cellspacing="0"
-       style="border-collapse:collapse; width:100%;">
+{% for booking in bookings %}
 
-    <thead>
-        <tr>
-            {% if is_admin %}
-                <th>預約人</th>
-            {% endif %}
+<div class="booking-card">
 
-            <th>預約編號</th>
-            <th>教室名稱</th>
-            <th>位置</th>
-            <th>開始時間</th>
-            <th>結束時間</th>
-            <th>預約用途</th>
-            <th>審核狀態</th>
-        </tr>
-    </thead>
+    <!-- 預約基本資料 -->
 
-    <tbody>
+    <div class="booking-header">
 
-        {% for booking in bookings %}
+        <h2>預約編號 #{{ booking.booking_id }}</h2>
 
-        <tr>
+        {% if booking.status == "approved" %}
+            <span class="status approved">已核准</span>
 
-            {% if is_admin %}
-                <td>{{ booking.applicant }}</td>
-            {% endif %}
+        {% elif booking.status == "pending" %}
+            <span class="status pending">待審核</span>
 
-            <td>{{ booking.booking_id }}</td>
+        {% elif booking.status == "rejected" %}
+            <span class="status rejected">未核准</span>
 
-            <td>{{ booking.space_name }}</td>
+        {% else %}
+            {{ booking.status }}
+        {% endif %}
 
-            <td>{{ booking.location }}</td>
+    </div>
 
-            <td>{{ booking.start_time }}</td>
+    {% if is_admin %}
+        <p><strong>預約人：</strong>{{ booking.applicant }}</p>
+    {% endif %}
 
-            <td>{{ booking.end_time }}</td>
+    <!-- 教室預約 -->
 
-            <td>{{ booking.purpose }}</td>
+    <div class="booking-section">
 
-            <td>
-                {% if booking.status == "approved" %}
-                    <span style="color:green;">已核准</span>
+        <h3>一、教室預約資訊</h3>
 
-                {% elif booking.status == "pending" %}
-                    <span style="color:orange;">待審核</span>
+        <table class="booking-table">
 
-                {% elif booking.status == "rejected" %}
-                    <span style="color:red;">未核准</span>
+            <tr>
+                <th>教室名稱</th>
+                <td>{{ booking.space_name }}</td>
+                <th>位置</th>
+                <td>{{ booking.location }}</td>
+            </tr>
 
-                {% else %}
-                    {{ booking.status }}
-                {% endif %}
-            </td>
+            <tr>
+                <th>開始時間</th>
+                <td>{{ booking.start_time }}</td>
+                <th>結束時間</th>
+                <td>{{ booking.end_time }}</td>
+            </tr>
 
-        </tr>
+            <tr>
+                <th>預約用途</th>
+                <td colspan="3">{{ booking.purpose }}</td>
+            </tr>
 
-        {% endfor %}
+        </table>
 
-    </tbody>
+    </div>
 
-</table>
+    <!-- 物品借用 -->
+
+    <div class="booking-section">
+
+        <h3>二、物品借用紀錄</h3>
+
+        {% if booking["items"] %}
+
+        <table class="booking-table">
+
+            <thead>
+                <tr>
+                    <th>物品名稱</th>
+                    <th>借用數量</th>
+                    <th>借用狀態</th>
+                    <th>借出時間</th>
+                    <th>歸還時間</th>
+                    <th>歸還備註</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for item in booking.get("items", []) %}
+
+                <tr>
+
+                    <td>{{ item.item_name }}</td>
+
+                    <td>{{ item.quantity }}</td>
+
+                    <td>{{ item.item_status }}</td>
+
+                    <td>{{ item.borrowed_at or "尚未借出" }}</td>
+
+                    <td>{{ item.returned_at or "尚未歸還" }}</td>
+
+                    <td>{{ item.return_note or "無備註" }}</td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+        {% else %}
+
+        <p class="empty">此筆預約沒有借用物品。</p>
+
+        {% endif %}
+
+    </div>
+
+    <!-- 鑰匙借用 -->
+
+    <div class="booking-section">
+
+        <h3>三、鑰匙借用紀錄</h3>
+
+        <table class="booking-table">
+
+            <tr>
+                <th>鑰匙借出時間</th>
+                <td>
+                    {{ booking.key_borrowed_at or "尚未借出" }}
+                </td>
+            </tr>
+
+            <tr>
+                <th>鑰匙歸還時間</th>
+                <td>
+                    {{ booking.key_returned_at or "尚未歸還" }}
+                </td>
+            </tr>
+
+            <tr>
+                <th>鑰匙歸還備註</th>
+                <td>
+                    {{ booking.key_return_note or "無備註" }}
+                </td>
+            </tr>
+
+        </table>
+
+    </div>
+
+    <!-- 退件原因 -->
+
+    {% if booking.status == "rejected" %}
+
+    <div class="reject-box">
+
+        <strong style="color:red;">退件原因</strong>
+
+        <p>
+            {{ booking.review_comment or "管理員尚未填寫退件原因。" }}
+        </p>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endfor %}
 
 {% else %}
 
-<p>目前沒有教室預約紀錄。</p>
-
-{% endif %}
-
-
-<hr>
-
-
-<!-- =============================== -->
-<!-- 二、物品借用紀錄 -->
-<!-- =============================== -->
-
-<h2>二、物品借用紀錄</h2>
-
-{% if records %}
-
-<table border="1" cellpadding="10" cellspacing="0"
-       style="border-collapse:collapse; width:100%;">
-
-    <thead>
-        <tr>
-
-            {% if is_admin %}
-                <th>借用人</th>
-            {% endif %}
-
-            <th>預約編號</th>
-            <th>物品名稱</th>
-            <th>借用數量</th>
-            <th>預約開始時間</th>
-            <th>預約結束時間</th>
-            <th>借用狀態</th>
-            <th>借出時間</th>
-            <th>歸還時間</th>
-            <th>歸還備註</th>
-
-        </tr>
-    </thead>
-
-    <tbody>
-
-        {% for record in records %}
-
-        <tr>
-
-            {% if is_admin %}
-                <td>{{ record.applicant }}</td>
-            {% endif %}
-
-            <td>{{ record.booking_id }}</td>
-
-            <td>{{ record.item_name }}</td>
-
-            <td>{{ record.quantity }}</td>
-
-            <td>{{ record.start_time }}</td>
-
-            <td>{{ record.end_time }}</td>
-
-            <td>
-
-                {% if record.item_status == "已歸還" %}
-                    <span style="color:green;">已歸還</span>
-
-                {% elif record.item_status == "借用中" %}
-                    <span style="color:orange;">借用中</span>
-
-                {% elif record.item_status == "待領取" %}
-                    <span style="color:blue;">待領取</span>
-
-                {% elif record.item_status == "待審核" %}
-                    <span style="color:gray;">待審核</span>
-
-                {% else %}
-                    <span>{{ record.item_status }}</span>
-
-                {% endif %}
-
-            </td>
-
-            <td>
-                {{ record.borrowed_at or "尚未借出" }}
-            </td>
-
-            <td>
-                {{ record.returned_at or "尚未歸還" }}
-            </td>
-
-            <td>
-                {{ record.return_note or "無備註" }}
-            </td>
-
-        </tr>
-
-        {% endfor %}
-
-    </tbody>
-
-</table>
-
-{% else %}
-
-<p>目前沒有物品借用紀錄。</p>
+<p>目前沒有預約與借用紀錄。</p>
 
 {% endif %}
 
