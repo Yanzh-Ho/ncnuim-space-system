@@ -55,16 +55,20 @@ async def queryCourses(db, user, teacher="", weekday=0, grade="", q=""):
 
 
 # 課程清單：老師只看自己的課，管理員看全部；可以用網址參數篩選
-# 例如 /course/?teacher=t13&weekday=5&grade=大三&q=工程
+# 支援 view=list（條列式，預設）與 view=timetable（課表）切換
+# 例如 /course/?teacher=t13&weekday=5&grade=大三&q=工程&view=timetable
 @router.get("/")
 async def courseList(request: Request, teacher: str = "", weekday: int = 0, grade: str = "", q: str = "",
-		db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+		view: str = "list", db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
+	view = "timetable" if view == "timetable" else "list"
 	courses = await queryCourses(db, user, teacher, weekday, grade, q)
+	grid, clash = buildTimetable(courses)
 	filtering = bool((teacher and user["role"] == "admin") or weekday or grade or q)   # 有沒有在篩選
 	return templates.TemplateResponse(name="course/list.html", request=request,
 		context={"user": user, "courses": courses, "week": WEEK, "grades": GRADES,
 			"teachers": await getTeachers(db), "teacher": teacher, "weekday": weekday,
-			"grade": grade, "q": q, "filtering": filtering, "query": request.url.query})
+			"grade": grade, "q": q, "filtering": filtering, "query": request.url.query,
+			"view": view, "grid": grid, "clash": clash, "periods": PERIODS})
 
 
 # 把時間換回節次（例如 13:30–16:20 → "e-g"），匯出用
@@ -148,18 +152,77 @@ def spanOf(c):
 	return len([1 for code, st, ed in PERIODS if covers(c, st, ed)])
 
 
+# 樓層排序：B2, B1, 1F, 2F, 3F, 4F...
+def floorSortKey(floor: str):
+	if floor.startswith("B") and floor[1:].isdigit():
+		return (0, -int(floor[1:]), floor)
+	if floor.endswith("F") and floor[:-1].isdigit():
+		return (0, int(floor[:-1]), floor)
+	return (1, 0, floor)
+
+
+# 取得現有教室清單（依樓層分組，供表單連動選單與後端驗證使用）
+async def getRoomsData(db):
+	cur = await db.execute("SELECT room_code, room_name, floor, capacity FROM rooms ORDER BY room_code;")
+	rooms = await cur.fetchall()
+	floors = sorted({r["floor"] for r in rooms if r["floor"]}, key=floorSortKey)
+	rooms_by_floor = {f: [] for f in floors}
+	valid_rooms = set()
+	for r in rooms:
+		if r["floor"] in rooms_by_floor:
+			rooms_by_floor[r["floor"]].append({
+				"room_code": r["room_code"],
+				"room_name": r["room_name"],
+				"capacity": r["capacity"],
+			})
+		valid_rooms.add(r["room_code"])
+	return floors, rooms_by_floor, valid_rooms
+
+
+# 建立週課表格子與衝堂集合（清單頁課表模式與獨立課表頁共用）
+def buildTimetable(courses):
+	grid = {code: {d: [] for d in range(1, 8)} for code in CODES}
+	for c in courses:
+		for code, st, ed in PERIODS:
+			if covers(c, st, ed):      # 這堂課有「蓋住」這一節 → 放進這格
+				grid[code][c["weekday"]].append(c)
+
+	clash = set()
+	for code in CODES:
+		for d in range(1, 8):
+			rooms = [c["room_code"] for c in grid[code][d] if c["room_code"]]
+			teachers = [c["teacher"] for c in grid[code][d]]
+			if len(rooms) != len(set(rooms)) or len(teachers) != len(set(teachers)):
+				clash.add(f"{code}{d}")
+	return grid, clash
+
+
 # 顯示表單頁（新增、編輯、輸入錯誤時都用這個）
-def showForm(request, user, c, teachers, msg=None):
+def showForm(request, user, c, teachers, floors, rooms_by_floor, msg=None):
 	return templates.TemplateResponse(name="course/form.html", request=request,
 		context={"user": user, "c": c, "week": WEEK, "grades": GRADES, "teachers": teachers,
-			"periods": PERIODS, "msg": msg})
+			"periods": PERIODS, "floors": floors, "rooms_by_floor": rooms_by_floor, "msg": msg})
+
+
+# 檢查新增/編輯表單輸入（節次順序、現有教室限制、衝堂）
+async def validateCourseInput(db, room_code, teacher, weekday, start_period, end_period, valid_rooms, exclude_cid=0):
+	start_time, end_time = PSTART[start_period], PEND[end_period]
+	if CODES.index(end_period) < CODES.index(start_period):
+		return start_time, end_time, "結束節次不能比開始節次早"
+	if room_code and room_code not in valid_rooms:
+		return start_time, end_time, f"教室「{room_code}」不在現有教室清單中，請先選擇樓層再選擇教室"
+	clash = await findConflict(db, room_code, teacher, weekday, start_time, end_time, exclude_cid)
+	if clash:
+		return start_time, end_time, conflictMsg(clash, room_code)
+	return start_time, end_time, None
 
 
 # ───────── 3-1 新增課程：顯示空白表單 ─────────
 @router.get("/new")
 async def newForm(request: Request, db=Depends(getDB), user=Depends(chkLogin("teacher", "admin"))):
 	teachers = await getTeachers(db)
-	return showForm(request, user, None, teachers)          # c = None → 空白表單
+	floors, rooms_by_floor, _ = await getRoomsData(db)
+	return showForm(request, user, None, teachers, floors, rooms_by_floor)          # c = None → 空白表單
 
 
 # ───────── 3-3 新增課程：接收表單、存進資料庫 ─────────
@@ -173,22 +236,16 @@ async def addCourse(request: Request,
 	# 老師只能幫自己開課；管理員才能指定老師
 	if user["role"] == "teacher":
 		teacher = user["id"]
+	room_code = room_code.strip()
 
-	# 節次 → 時間（例如 e～g → 13:30～16:20）
-	start_time, end_time = PSTART[start_period], PEND[end_period]
-
-	# 檢查：結束節次不能比開始節次早（用它們在 CODES 裡的位置比）
-	if CODES.index(end_period) < CODES.index(start_period):
+	floors, rooms_by_floor, valid_rooms = await getRoomsData(db)
+	start_time, end_time, err = await validateCourseInput(
+		db, room_code, teacher, weekday, start_period, end_period, valid_rooms
+	)
+	if err:
 		c = {"title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), "結束節次不能比開始節次早")
-
-	# 衝堂檢查：撞到別堂課就擋下來
-	clash = await findConflict(db, room_code, teacher, weekday, start_time, end_time)
-	if clash:
-		c = {"title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
-			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), conflictMsg(clash, room_code))
+		return showForm(request, user, c, await getTeachers(db), floors, rooms_by_floor, err)
 
 	await db.execute("""
 		INSERT INTO courses (title, teacher, weekday, start_time, end_time, room_code, grade)
@@ -206,7 +263,8 @@ async def editForm(request: Request, cid: int, db=Depends(getDB), user=Depends(c
 	# 資料庫拿出來的是 time 物件，轉成 "13:30" 字串，表單才能填進去
 	c["start_time"] = c["start_time"].strftime("%H:%M")
 	c["end_time"] = c["end_time"].strftime("%H:%M")
-	return showForm(request, user, c, await getTeachers(db))
+	floors, rooms_by_floor, _ = await getRoomsData(db)
+	return showForm(request, user, c, await getTeachers(db), floors, rooms_by_floor)
 
 
 # ───────── 3-5 編輯課程：存檔 ─────────
@@ -223,20 +281,16 @@ async def saveCourse(request: Request, cid: int,
 
 	if user["role"] == "teacher":                 # 老師不能把課改到別人名下
 		teacher = user["id"]
+	room_code = room_code.strip()
 
-	start_time, end_time = PSTART[start_period], PEND[end_period]
-
-	if CODES.index(end_period) < CODES.index(start_period):
+	floors, rooms_by_floor, valid_rooms = await getRoomsData(db)
+	start_time, end_time, err = await validateCourseInput(
+		db, room_code, teacher, weekday, start_period, end_period, valid_rooms, cid
+	)
+	if err:
 		c = {"cid": cid, "title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
 			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), "結束節次不能比開始節次早")
-
-	# 衝堂檢查（排除自己這堂課）
-	clash = await findConflict(db, room_code, teacher, weekday, start_time, end_time, cid)
-	if clash:
-		c = {"cid": cid, "title": title, "teacher": teacher, "weekday": weekday, "start_time": start_time,
-			"end_time": end_time, "room_code": room_code, "grade": grade}
-		return showForm(request, user, c, await getTeachers(db), conflictMsg(clash, room_code))
+		return showForm(request, user, c, await getTeachers(db), floors, rooms_by_floor, err)
 
 	await db.execute("""
 		UPDATE courses
@@ -287,7 +341,6 @@ async def conflictList(request: Request, db=Depends(getDB), user=Depends(chkLogi
 		context={"user": user, "conflicts": conflicts, "week": WEEK})
 
 
-# ───────── 5 課表（跟學校選課系統一樣的格子）─────────
 # 網址可以帶篩選：/course/timetable?teacher=t13 或 ?grade=大三
 # 老師也能看全部人的課（知道哪些時段被佔了），但只有自己的課能拖曳、編輯
 @router.get("/timetable")
@@ -308,21 +361,7 @@ async def timetable(request: Request, teacher: str = None, grade: str = "",
 	cur = await db.execute(sql + " ORDER BY c.start_time;", params)
 	courses = await cur.fetchall()
 
-	# 做一張空表格：grid["e"][5] = 星期五 e 節的課（一格可能有好幾堂）
-	grid = {code: {d: [] for d in range(1, 8)} for code in CODES}
-	for c in courses:
-		for code, st, ed in PERIODS:
-			if covers(c, st, ed):      # 這堂課有「蓋住」這一節 → 放進這格
-				grid[code][c["weekday"]].append(c)
-
-	# 同一格裡，有兩堂課用同一間教室、或是同一位老師 → 衝堂，標紅
-	clash = set()
-	for code in CODES:
-		for d in range(1, 8):
-			rooms = [c["room_code"] for c in grid[code][d] if c["room_code"]]
-			teachers = [c["teacher"] for c in grid[code][d]]
-			if len(rooms) != len(set(rooms)) or len(teachers) != len(set(teachers)):
-				clash.add(f"{code}{d}")
+	grid, clash = buildTimetable(courses)
 
 	return templates.TemplateResponse(name="course/timetable.html", request=request,
 		context={"user": user, "grid": grid, "clash": clash, "periods": PERIODS, "week": WEEK,

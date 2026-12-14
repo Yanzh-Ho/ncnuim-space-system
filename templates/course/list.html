@@ -1,7 +1,59 @@
 {% extends "base.html" %}
 {% block title %}課程排課｜IM Space{% endblock %}
+{% block head %}
+<style>
+	.view-switch {
+		display: inline-flex;
+		padding: 3px;
+		background: var(--bg-soft);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-btn);
+		gap: 2px;
+	}
+	.view-btn {
+		border: none;
+		background: transparent;
+		color: var(--muted);
+		padding: 6px 16px;
+		border-radius: var(--radius-btn);
+		font-size: 14px;
+		font-weight: 600;
+		font-family: inherit;
+		cursor: pointer;
+		transition: all 0.15s;
+	}
+	.view-btn:hover { color: var(--ink); }
+	.view-btn.active {
+		background: var(--primary);
+		color: #fff;
+		box-shadow: 0 1px 3px rgba(20, 94, 158, 0.25);
+	}
+
+	.tt { table-layout: fixed; width: 100%; font-size: 13px; }
+	.tt th, .tt td { text-align: center; border: 1px solid var(--line); padding: 6px 4px; vertical-align: middle; }
+	.tt .p { width: 48px; font-weight: 600; }
+	.tt .t { width: 64px; color: var(--muted); line-height: 1.5; }
+	.tt .lesson { display: block; padding: 4px; border-radius: 8px; background: rgba(20, 94, 158, .08);
+		color: var(--ink); line-height: 1.5; margin: 2px 0; }
+	.tt .lesson:hover { background: rgba(20, 94, 158, .18); text-decoration: none; }
+	.tt .lesson b { color: var(--primary); }
+	.tt td.clash { background: var(--danger-soft); }
+	.tt td.clash .lesson b { color: var(--danger); }
+	.tt .lesson[draggable] { cursor: grab; }
+	.tt td.over { outline: 2px dashed var(--primary); outline-offset: -3px; background: rgba(20, 94, 158, .06); }
+
+	@media print {
+		@page { size: A4 landscape; margin: 8mm; }
+		.topbar, .footer, form.filter-bar, .no-print, #moveMsg { display: none !important; }
+		.card { box-shadow: none; border: none; }
+		.tt { font-size: 9px; }
+		.tt .lesson { padding: 1px; margin: 0; }
+		.tt td.clash { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+	}
+</style>
+{% endblock %}
 {% block content %}
-<div class="page-head" style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px">
+<div class="page-head" style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap">
 <div>
 	<div class="eyebrow">Course</div>
 	{% if user.role == 'admin' %}
@@ -12,17 +64,21 @@
 		<p>{{ user.name }}，{{ '篩選結果' if filtering else '你這學期共有' }} {{ courses | length }} 堂課</p>
 	{% endif %}
 </div>
-	<div style="display:flex; gap:8px">
-		<a class="btn ghost" href="/course/timetable">課表</a>
-		<a class="btn ghost" href="/course/conflicts">衝堂檢查</a>
+	<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+		<div class="view-switch no-print" role="group" aria-label="檢視模式切換">
+			<button type="button" class="view-btn {{ 'active' if view != 'timetable' }}" data-view="list">條列式</button>
+			<button type="button" class="view-btn {{ 'active' if view == 'timetable' }}" data-view="timetable">課表</button>
+		</div>
+		<a class="btn ghost no-print" href="/course/conflicts">衝堂檢查</a>
 		{# 匯出會帶著目前的篩選條件（query 就是網址 ? 後面那段） #}
-		<a class="btn ghost" href="/course/export{{ '?' ~ query if query }}">匯出 Excel</a>
-		<a class="btn" href="/course/new">＋ 新增課程</a>
+		<a class="btn ghost no-print" href="/course/export{{ '?' ~ query if query }}">匯出 Excel</a>
+		<a class="btn no-print" href="/course/new">＋ 新增課程</a>
 	</div>
 </div>
 
 {# 篩選列：GET 表單，選了就自動送出；搜尋框打完按 Enter #}
-<form method="get" class="form" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center">
+<form method="get" class="form filter-bar" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center">
+	<input type="hidden" name="view" id="filter-view" value="{{ view }}">
 	{% if user.role == 'admin' %}
 	<select name="teacher" onchange="this.form.submit()" style="width:auto">
 		<option value="">全部老師</option>
@@ -44,10 +100,11 @@
 		{% endfor %}
 	</select>
 	<input type="text" name="q" value="{{ q }}" placeholder="搜尋課程名稱，按 Enter" style="width:220px">
-	{% if filtering %}<a href="/course/">清除篩選</a>{% endif %}
+	{% if filtering %}<a id="clear-filter-link" href="/course/{{ '?view=' ~ view if view == 'timetable' }}">清除篩選</a>{% endif %}
 </form>
 
-<div class="card flush">
+{# 條列式檢視 #}
+<div id="view-list" class="card flush" style="{{ 'display:none' if view == 'timetable' }}">
 	<table>
 		<thead>
 			<tr>
@@ -83,4 +140,116 @@
 		</tbody>
 	</table>
 </div>
+
+{# 課表檢視 #}
+<div id="view-timetable" style="{{ 'display:none' if view != 'timetable' }}">
+	<div id="moveMsg" class="msg error" style="display:none; margin-bottom:16px"></div>
+
+	<div class="card flush" style="overflow-x:auto">
+		<table class="tt">
+			<thead>
+				<tr>
+					<th class="p">節次</th>
+					<th class="t">時間</th>
+					{% for d in range(1, 8) %}<th>{{ week[d] }}</th>{% endfor %}
+				</tr>
+			</thead>
+			<tbody>
+			{% for code, st, ed in periods %}
+				<tr>
+					<td class="p">{{ code }}</td>
+					<td class="t">{{ st }}<br>{{ ed }}</td>
+					{% for d in range(1, 8) %}
+					<td class="cell {{ 'clash' if (code ~ d) in clash }}" data-code="{{ code }}" data-day="{{ d }}">
+						{% for c in grid[code][d] %}
+						<a class="lesson" draggable="true" data-cid="{{ c.cid }}" href="/course/edit/{{ c.cid }}" title="點一下編輯，按住可以拖曳">
+							<b>{{ c.title }}</b><br>{{ c.teacher_name }}<br>{{ c.room_code or '' }}
+						</a>
+						{% endfor %}
+					</td>
+					{% endfor %}
+				</tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+
+	<p class="no-print" style="color:var(--muted); font-size:13px; margin-top:12px">
+		紅色格子 = 衝堂（同一節有兩堂課用同一間教室，或同一位老師要上兩堂課）。點課程可以直接編輯；按住拖到別格可以改時間（節數不變）。
+		｜ <a href="#" onclick="window.print(); return false;">🖨 列印課表</a>
+		{% if user.role == 'teacher' %}｜ <a href="/course/timetable">查看全系課表</a>{% endif %}
+	</p>
+</div>
+
+<script>
+(() => {
+	const viewBtns = document.querySelectorAll('.view-btn');
+	const listBox = document.getElementById('view-list');
+	const ttBox = document.getElementById('view-timetable');
+	const filterView = document.getElementById('filter-view');
+	const clearLink = document.getElementById('clear-filter-link');
+
+	function switchView(nextView) {
+		const isTT = nextView === 'timetable';
+		listBox.style.display = isTT ? 'none' : '';
+		ttBox.style.display = isTT ? '' : 'none';
+		filterView.value = isTT ? 'timetable' : 'list';
+
+		viewBtns.forEach(btn => {
+			btn.classList.toggle('active', btn.dataset.view === nextView);
+		});
+
+		const url = new URL(window.location.href);
+		if (isTT) url.searchParams.set('view', 'timetable');
+		else url.searchParams.delete('view');
+		window.history.replaceState({}, '', url.pathname + url.search);
+
+		if (clearLink) {
+			clearLink.href = isTT ? '/course/?view=timetable' : '/course/';
+		}
+	}
+
+	viewBtns.forEach(btn => {
+		btn.addEventListener('click', () => switchView(btn.dataset.view));
+	});
+
+	// 課表拖曳改時間
+	let dragCid = null;
+	document.querySelectorAll('#view-timetable .lesson').forEach(el => {
+		el.addEventListener('dragstart', e => {
+			dragCid = el.dataset.cid;
+			e.dataTransfer.setData('text/plain', dragCid);
+		});
+	});
+
+	document.querySelectorAll('#view-timetable td.cell').forEach(td => {
+		td.addEventListener('dragover', e => { e.preventDefault(); td.classList.add('over'); });
+		td.addEventListener('dragleave', () => td.classList.remove('over'));
+		td.addEventListener('drop', async e => {
+			e.preventDefault();
+			td.classList.remove('over');
+			if (!dragCid) return;
+			const form = new FormData();
+			form.append('weekday', td.dataset.day);
+			form.append('start_period', td.dataset.code);
+			try {
+				const res = await fetch('/course/move/' + dragCid, { method: 'POST', body: form });
+				const data = await res.json();
+				if (data.ok) location.reload();
+				else showMsg(data.msg);
+			} catch (err) {
+				showMsg('移動失敗，請重新整理頁面或重新登入');
+			}
+			dragCid = null;
+		});
+	});
+
+	function showMsg(text) {
+		const box = document.getElementById('moveMsg');
+		box.textContent = text;
+		box.style.display = 'block';
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+})();
+</script>
 {% endblock %}

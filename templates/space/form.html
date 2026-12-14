@@ -55,8 +55,9 @@
 		</div>
 
 		<div>
-			<label>上傳 360° 全景照片（或下方直接貼圖片網址）</label>
-			<input type="file" name="pano_file" accept="image/*" style="width: 100%; padding: 6px;">
+			<label>上傳 360° 全景照片（僅限 PNG / JPG 照片檔，或下方直接貼圖片網址）</label>
+			<input type="file" id="pano_file" name="pano_file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" style="width: 100%; padding: 6px;">
+			<div id="pano-file-error" style="display: none; color: #b91c1c; font-size: 13px; margin-top: 4px;"></div>
 			<input type="text" name="pano_url" value="{{ room.pano_url if room else '' }}" placeholder="圖片網址或路徑（例如 /static/pano/201.jpg）" style="width: 100%; padding: 8px; margin-top: 6px;">
 		</div>
 
@@ -99,6 +100,26 @@
 	const pickerImg = document.getElementById('picker-img');
 	floorSelect.addEventListener('change', function() {
 		pickerImg.src = `/static/floorplan_${this.value}.png`;
+	});
+
+	// 限制僅能選擇 PNG / JPG 照片檔
+	const panoFileInput = document.getElementById('pano_file');
+	const panoFileError = document.getElementById('pano-file-error');
+	const ALLOWED_EXTS = ['.png', '.jpg', '.jpeg'];
+	const ALLOWED_TYPES = ['image/png', 'image/jpeg'];
+
+	panoFileInput.addEventListener('change', function() {
+		panoFileError.style.display = 'none';
+		const file = this.files && this.files[0];
+		if (!file) return;
+		const name = file.name.toLowerCase();
+		const extOk = ALLOWED_EXTS.some(ext => name.endsWith(ext));
+		const typeOk = !file.type || ALLOWED_TYPES.includes(file.type.toLowerCase());
+		if (!extOk || !typeOk) {
+			panoFileError.textContent = '僅允許上傳 PNG 或 JPG（JPEG）照片檔，請重新選擇。';
+			panoFileError.style.display = 'block';
+			this.value = '';
+		}
 	});
 </script>
 {% endblock %}
