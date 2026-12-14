@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}我的預約與借用紀錄{% endblock %}
@@ -6,13 +5,108 @@
 {% block content %}
 
 <style>
+    .status-tabs {
+        display: flex;
+        gap: 10px;
+        margin: 24px 0;
+        border-bottom: 2px solid #e2e8f0;
+        flex-wrap: wrap;
+    }
+
+    .status-tab {
+        display: inline-block;
+        padding: 12px 24px;
+        color: #64748b;
+        text-decoration: none;
+        font-weight: bold;
+        border-bottom: 3px solid transparent;
+        margin-bottom: -2px;
+        transition: 0.2s;
+    }
+
+    .status-tab:hover {
+        background: #f1f5f9;
+    }
+
+    .status-tab.active {
+        background: #f8fafc;
+    }
+
+    .approved-tab {
+        color: #198754;
+        border-bottom-color: #198754;
+    }
+
+    .pending-tab {
+        color: #d58b00;
+        border-bottom-color: #d58b00;
+    }
+
+    .rejected-tab {
+        color: #dc3545;
+        border-bottom-color: #dc3545;
+    }
+
+    .booking-count {
+        font-size: 13px;
+        margin-left: 5px;
+        opacity: 0.8;
+    }
+
     .booking-card {
         border: 1px solid #ddd;
         border-radius: 10px;
-        padding: 20px;
-        margin-bottom: 24px;
+        margin-bottom: 14px;
         background: #fff;
+        overflow: hidden;
     }
+
+    .booking-summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 16px;
+        cursor: pointer;
+        font-weight: bold;
+        color: #334155;
+        list-style: none;
+    }
+
+    .booking-summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .booking-summary:hover {
+        background: #f1f5f9;
+    }
+
+    .booking-summary-content {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .booking-arrow {
+        color: #64748b;
+        transition: transform 0.2s;
+    }
+
+    details[open] .booking-arrow {
+        transform: rotate(180deg);
+    }
+
+    .booking-details {
+        padding: 20px;
+        border-top: 1px solid #eee;
+        overflow-x: auto;
+    }
+    .room-name {
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 400;
+    margin-left: 5px;
+}
 
     .booking-header {
         display: flex;
@@ -25,6 +119,11 @@
         margin-bottom: 16px;
     }
 
+    .booking-header h2 {
+        font-size: 18px;
+        margin: 0;
+    }
+
     .booking-section {
         margin-top: 20px;
     }
@@ -32,11 +131,13 @@
     .booking-section h3 {
         color: #155D9A;
         margin-bottom: 10px;
+        font-size: 17px;
     }
 
     .booking-table {
         width: 100%;
         border-collapse: collapse;
+        font-size: 14px;
     }
 
     .booking-table th,
@@ -48,15 +149,24 @@
 
     .booking-table th {
         background: #f3f6f9;
+        white-space: nowrap;
     }
 
     .status {
         font-weight: bold;
     }
 
-    .approved { color: green; }
-    .pending { color: #d58b00; }
-    .rejected { color: red; }
+    .approved {
+        color: green;
+    }
+
+    .pending {
+        color: #d58b00;
+    }
+
+    .rejected {
+        color: red;
+    }
 
     .reject-box {
         background: #fff1f1;
@@ -68,9 +178,45 @@
 
     .empty {
         color: #888;
-        padding: 12px;
+        padding: 24px;
+        text-align: center;
+        background: #f8fafc;
+        border-radius: 8px;
+    }
+
+    .back-link {
+        display: inline-block;
+        margin-top: 24px;
+        color: #155D9A;
+        text-decoration: none;
+        font-weight: bold;
+    }
+
+    .back-link:hover {
+        text-decoration: underline;
+    }
+
+    @media (max-width: 600px) {
+        .status-tab {
+            padding: 10px 14px;
+            font-size: 14px;
+        }
+
+        .booking-details {
+            padding: 12px;
+        }
+
+        .booking-table {
+            font-size: 12px;
+        }
+
+        .booking-table th,
+        .booking-table td {
+            padding: 7px;
+        }
     }
 </style>
+
 
 <h1>我的預約與借用紀錄</h1>
 
@@ -86,188 +232,314 @@
 
 <hr>
 
+
 {% if bookings %}
 
-{% for booking in bookings %}
+{% set pending_bookings = bookings
+    | selectattr("status", "equalto", "pending")
+    | sort(attribute="booking_id", reverse=true)
+    | list
+%}
 
-<div class="booking-card">
+{% set approved_bookings = bookings
+    | selectattr("status", "equalto", "approved")
+    | sort(attribute="booking_id", reverse=true)
+    | list
+%}
 
-    <!-- 預約基本資料 -->
+{% set rejected_bookings = bookings
+    | selectattr("status", "equalto", "rejected")
+    | sort(attribute="booking_id", reverse=true)
+    | list
+%}
 
-    <div class="booking-header">
+{% set active_status = request.query_params.get("status", "approved") %}
 
-        <h2>預約編號 #{{ booking.booking_id }}</h2>
+{% if active_status not in ["pending", "approved", "rejected"] %}
+    {% set active_status = "approved" %}
+{% endif %}
 
-        {% if booking.status == "approved" %}
-            <span class="status approved">已核准</span>
 
-        {% elif booking.status == "pending" %}
-            <span class="status pending">待審核</span>
+<!-- 預約詳細資料共用模板 -->
 
-        {% elif booking.status == "rejected" %}
-            <span class="status rejected">未核准</span>
+{% macro render_booking(booking) %}
 
-        {% else %}
-            {{ booking.status }}
-        {% endif %}
+<details class="booking-card">
 
-    </div>
+    <summary class="booking-summary">
+       <strong>預約編號 #{{ booking.booking_id }}</strong>
+    <span class="room-name">{{ booking.space_name }}</span>
 
-    {% if is_admin %}
-        <p><strong>預約人：</strong>{{ booking.applicant }}</p>
-    {% endif %}
+        </span>
 
-    <!-- 教室預約 -->
+        <span class="booking-arrow">▼</span>
+    </summary>
 
-    <div class="booking-section">
+    <div class="booking-details">
 
-        <h3>一、教室預約資訊</h3>
+        <!-- 基本資料 -->
 
-        <table class="booking-table">
+        <div class="booking-header">
 
-            <tr>
-                <th>教室名稱</th>
-                <td>{{ booking.space_name }}</td>
-                <th>位置</th>
-                <td>{{ booking.location }}</td>
-            </tr>
+            <strong>預約編號 #{{ booking.booking_id }}</strong>
+<span class="room-name">{{ booking.space_name }}</span>
 
-            <tr>
-                <th>開始時間</th>
-                <td>{{ booking.start_time }}</td>
-                <th>結束時間</th>
-                <td>{{ booking.end_time }}</td>
-            </tr>
+            {% if booking.status == "approved" %}
+                <span class="status approved">已通過</span>
 
-            <tr>
-                <th>預約用途</th>
-                <td colspan="3">{{ booking.purpose }}</td>
-            </tr>
+            {% elif booking.status == "pending" %}
+                <span class="status pending">審核中</span>
 
-        </table>
+            {% elif booking.status == "rejected" %}
+                <span class="status rejected">未通過</span>
+            {% endif %}
 
-    </div>
+        </div>
 
-    <!-- 物品借用 -->
-
-    <div class="booking-section">
-
-        <h3>二、物品借用紀錄</h3>
-
-        {% if booking["items"] %}
-
-        <table class="booking-table">
-
-            <thead>
-                <tr>
-                    <th>物品名稱</th>
-                    <th>借用數量</th>
-                    <th>借用狀態</th>
-                    <th>借出時間</th>
-                    <th>歸還時間</th>
-                    <th>歸還備註</th>
-                </tr>
-            </thead>
-
-            <tbody>
-
-                {% for item in booking.get("items", []) %}
-
-                <tr>
-
-                    <td>{{ item.item_name }}</td>
-
-                    <td>{{ item.quantity }}</td>
-
-                    <td>{{ item.item_status }}</td>
-
-                    <td>{{ item.borrowed_at or "尚未借出" }}</td>
-
-                    <td>{{ item.returned_at or "尚未歸還" }}</td>
-
-                    <td>{{ item.return_note or "無備註" }}</td>
-
-                </tr>
-
-                {% endfor %}
-
-            </tbody>
-
-        </table>
-
-        {% else %}
-
-        <p class="empty">此筆預約沒有借用物品。</p>
-
-        {% endif %}
-
-    </div>
-
-    <!-- 鑰匙借用 -->
-
-    <div class="booking-section">
-
-        <h3>三、鑰匙借用紀錄</h3>
-
-        <table class="booking-table">
-
-            <tr>
-                <th>鑰匙借出時間</th>
-                <td>
-                    {{ booking.key_borrowed_at or "尚未借出" }}
-                </td>
-            </tr>
-
-            <tr>
-                <th>鑰匙歸還時間</th>
-                <td>
-                    {{ booking.key_returned_at or "尚未歸還" }}
-                </td>
-            </tr>
-
-            <tr>
-                <th>鑰匙歸還備註</th>
-                <td>
-                    {{ booking.key_return_note or "無備註" }}
-                </td>
-            </tr>
-
-        </table>
-
-    </div>
-
-    <!-- 退件原因 -->
-
-    {% if booking.status == "rejected" %}
-
-    <div class="reject-box">
-
-        <strong style="color:red;">退件原因</strong>
-
+        {% if is_admin %}
         <p>
-            {{ booking.review_comment or "管理員尚未填寫退件原因。" }}
+            <strong>預約人：</strong>{{ booking.applicant }}
         </p>
+        {% endif %}
+
+
+        <!-- 教室預約資訊 -->
+
+        <div class="booking-section">
+
+            <h3>一、教室預約資訊</h3>
+
+            <table class="booking-table">
+
+                <tr>
+                    <th>教室名稱</th>
+                    <td>{{ booking.space_name }}</td>
+
+                    <th>位置</th>
+                    <td>{{ booking.location }}</td>
+                </tr>
+
+                <tr>
+                    <th>開始時間</th>
+                    <td>{{ booking.start_time }}</td>
+
+                    <th>結束時間</th>
+                    <td>{{ booking.end_time }}</td>
+                </tr>
+
+                <tr>
+                    <th>預約用途</th>
+                    <td colspan="3">{{ booking.purpose }}</td>
+                </tr>
+
+            </table>
+
+        </div>
+
+
+        <!-- 物品借用紀錄 -->
+
+        <div class="booking-section">
+
+            <h3>二、物品借用紀錄</h3>
+
+            {% if booking["items"] %}
+
+            <table class="booking-table">
+
+                <thead>
+                    <tr>
+                        <th>物品名稱</th>
+                        <th>借用數量</th>
+                        <th>借用狀態</th>
+                        <th>借出時間</th>
+                        <th>歸還時間</th>
+                        <th>歸還備註</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in booking.get("items", []) %}
+
+                    <tr>
+                        <td>{{ item.item_name }}</td>
+                        <td>{{ item.quantity }}</td>
+                        <td>{{ item.item_status }}</td>
+                        <td>{{ item.borrowed_at or "尚未借出" }}</td>
+                        <td>{{ item.returned_at or "尚未歸還" }}</td>
+                        <td>{{ item.return_note or "無備註" }}</td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+            {% else %}
+
+            <p class="empty">此筆預約沒有借用物品。</p>
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- 鑰匙借用紀錄 -->
+
+        <div class="booking-section">
+
+            <h3>三、鑰匙借用紀錄</h3>
+
+            <table class="booking-table">
+
+                <tr>
+                    <th>鑰匙借出時間</th>
+                    <td>{{ booking.key_borrowed_at or "尚未借出" }}</td>
+                </tr>
+
+                <tr>
+                    <th>鑰匙歸還時間</th>
+                    <td>{{ booking.key_returned_at or "尚未歸還" }}</td>
+                </tr>
+
+                <tr>
+                    <th>鑰匙歸還備註</th>
+                    <td>{{ booking.key_return_note or "無備註" }}</td>
+                </tr>
+
+            </table>
+
+        </div>
+
+
+        <!-- 未通過原因 -->
+
+        {% if booking.status == "rejected" %}
+
+        <div class="reject-box">
+
+            <strong style="color:red;">退件原因</strong>
+
+            <p>
+                {{ booking.review_comment or "管理員尚未填寫退件原因。" }}
+            </p>
+
+        </div>
+
+        {% endif %}
 
     </div>
 
-    {% endif %}
+</details>
+
+{% endmacro %}
+
+
+<!-- 三個狀態切換按鈕 -->
+
+<div class="status-tabs">
+
+    <a href="?status=approved"
+       class="status-tab {% if active_status == 'approved' %}active approved-tab{% endif %}">
+
+        已通過
+        <span class="booking-count">
+            ({{ approved_bookings | length }})
+        </span>
+
+    </a>
+
+
+    <a href="?status=pending"
+       class="status-tab {% if active_status == 'pending' %}active pending-tab{% endif %}">
+
+        審核中
+        <span class="booking-count">
+            ({{ pending_bookings | length }})
+        </span>
+
+    </a>
+
+
+    <a href="?status=rejected"
+       class="status-tab {% if active_status == 'rejected' %}active rejected-tab{% endif %}">
+
+        未通過
+        <span class="booking-count">
+            ({{ rejected_bookings | length }})
+        </span>
+
+    </a>
 
 </div>
 
-{% endfor %}
+
+<!-- 已通過 -->
+
+{% if active_status == "approved" %}
+
+    {% for booking in approved_bookings %}
+
+        {{ render_booking(booking) }}
+
+    {% else %}
+
+        <p class="empty">目前沒有已通過的預約。</p>
+
+    {% endfor %}
+
+
+<!-- 審核中 -->
+
+{% elif active_status == "pending" %}
+
+    {% for booking in pending_bookings %}
+
+        {{ render_booking(booking) }}
+
+    {% else %}
+
+        <p class="empty">目前沒有審核中的預約。</p>
+
+    {% endfor %}
+
+
+<!-- 未通過 -->
+
+{% elif active_status == "rejected" %}
+
+    {% for booking in rejected_bookings %}
+
+        {{ render_booking(booking) }}
+
+    {% else %}
+
+        <p class="empty">目前沒有未通過的預約。</p>
+
+    {% endfor %}
+
+{% endif %}
+
 
 {% else %}
 
-<p>目前沒有預約與借用紀錄。</p>
+<p class="empty">目前沒有預約與借用紀錄。</p>
 
 {% endif %}
+
 
 <hr>
 
 {% if is_admin %}
-    <a href="/admin/bookings">返回管理員預約管理</a>
+    <a class="back-link" href="/admin/bookings">
+        返回管理員預約管理
+    </a>
 {% else %}
-    <a href="/space/spaces">返回空間列表</a>
+    <a class="back-link" href="/space/spaces">
+        返回空間列表
+    </a>
 {% endif %}
 
 {% endblock %}
