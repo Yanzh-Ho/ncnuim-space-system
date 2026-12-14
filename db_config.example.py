@@ -1,1 +1,1 @@
-DB_URL =postgresql://neondb_owner:npg_4aJFi8EVsTZe@ep-winter-snow-bc9bdqsm-pooler.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+DB_URL = "postgresql://postgres:123456@localhost:5432/im_space"
