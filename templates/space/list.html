@@ -11,51 +11,198 @@
 		margin: 0 auto 24px auto;
 		border: 2px solid #cbd5e1;
 		border-radius: 12px;
-		overflow: visible; /* 讓最上排的懸浮提示卡不會被裁切 */
-		background: #fff;
+		overflow: hidden;
+		background: #f8fafc;
 		box-shadow: 0 4px 12px rgba(0,0,0,0.06);
 	}
-	.map-wrapper img { width: 100%; display: block; border-radius: 10px; }
+	.map-viewport {
+		position: relative;
+		width: 100%;
+		overflow: hidden;
+		border-radius: 10px;
+		touch-action: pan-y;
+	}
+	.map-viewport.is-zoomed {
+		cursor: grab;
+		touch-action: none;
+	}
+	.map-viewport.is-dragging {
+		cursor: grabbing;
+	}
+	.map-canvas {
+		position: relative;
+		width: 100%;
+		transform-origin: center center;
+		transition: transform 0.15s ease-out;
+		user-select: none;
+	}
+	.map-viewport.is-dragging .map-canvas {
+		transition: none;
+	}
+	.map-canvas img {
+		width: 100%;
+		display: block;
+		pointer-events: none;
+		-webkit-user-drag: none;
+	}
 
 	/* 精巧圓點熱區：不遮擋平面圖原本的教室文字 */
 	.map-dot {
 		position: absolute;
-		width: 16px;
-		height: 16px;
-		transform: translate(-50%, -50%);
+		width: 18px;
+		height: 18px;
+		transform: translate(-50%, -50%) scale(var(--inv-zoom, 1));
+		cursor: pointer;
+		z-index: 5;
+		text-decoration: none;
+	}
+	.map-dot::before {
+		content: "";
+		position: absolute;
+		inset: 1px;
 		background: rgba(37, 99, 235, 0.9);
 		border: 2.5px solid #ffffff;
 		border-radius: 50%;
 		box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 2px 6px rgba(0,0,0,0.3);
-		cursor: pointer;
-		transition: transform 0.15s, background 0.15s;
-		z-index: 5;
+		transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
 	}
 	.map-dot:hover {
-		transform: translate(-50%, -50%) scale(1.45);
+		z-index: 25;
+		text-decoration: none;
+	}
+	.map-dot:hover::before {
+		transform: scale(1.4);
 		background: #dc2626;
 		box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
-		z-index: 20;
 	}
 
-	/* 滑鼠移上去才顯示的浮動資訊卡 */
-	.map-tooltip {
+	/* 滑鼠移上去才顯示的浮動照片＋資訊卡（掛在 map-wrapper 層，避免被縮放或邊界裁切） */
+	.map-hover-card {
 		display: none;
 		position: absolute;
-		bottom: 24px;
-		left: 50%;
-		transform: translateX(-50%);
-		background: rgba(15, 23, 42, 0.95);
-		color: #fff;
-		padding: 6px 12px;
-		border-radius: 8px;
-		font-size: 12px;
-		line-height: 1.4;
-		white-space: nowrap;
+		top: 0;
+		left: 0;
+		z-index: 40;
+		width: 340px;
+		max-width: calc(100% - 20px);
+		background: rgba(15, 23, 42, 0.96);
+		color: #f8fafc;
+		border-radius: 12px;
+		overflow: hidden;
+		font-size: 14px;
+		line-height: 1.5;
+		white-space: normal;
 		pointer-events: none;
-		box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+		box-shadow: 0 12px 32px rgba(15, 23, 42, 0.38);
+		border: 1px solid rgba(255, 255, 255, 0.14);
 	}
-	.map-dot:hover .map-tooltip { display: block; }
+	.map-hover-card.is-visible { display: block; }
+	.map-tooltip-photo {
+		width: 100%;
+		height: 175px;
+		object-fit: cover;
+		display: block;
+		background: #1e293b;
+	}
+	.map-tooltip-empty {
+		height: 96px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: #1e293b;
+		color: #94a3b8;
+		font-size: 14px;
+	}
+	.map-tooltip-body {
+		padding: 12px 15px;
+	}
+	.map-tooltip-title {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		font-size: 17px;
+		font-weight: 700;
+		color: #ffffff;
+		margin-bottom: 6px;
+	}
+	.map-tooltip-floor {
+		flex: none;
+		background: #2563eb;
+		color: #fff;
+		padding: 2px 9px;
+		border-radius: 6px;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.map-tooltip-meta {
+		color: #e2e8f0;
+		font-size: 14px;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		margin-top: 4px;
+	}
+	.map-tooltip-hint {
+		margin-top: 9px;
+		padding-top: 7px;
+		border-top: 1px solid rgba(255, 255, 255, 0.14);
+		color: #93c5fd;
+		font-size: 13px;
+		font-weight: 500;
+	}
+
+	/* 右下角縮放控制列 */
+	.map-zoom-controls {
+		position: absolute;
+		right: 12px;
+		bottom: 12px;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 4px;
+		background: rgba(255, 255, 255, 0.94);
+		backdrop-filter: blur(6px);
+		border: 1px solid #cbd5e1;
+		border-radius: 10px;
+		box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+	}
+	.map-zoom-btn, .map-zoom-reset {
+		border: none;
+		background: transparent;
+		color: #1e293b;
+		cursor: pointer;
+		border-radius: 7px;
+		font-family: inherit;
+		font-weight: 700;
+		transition: background 0.15s, color 0.15s;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.map-zoom-btn {
+		width: 32px;
+		height: 32px;
+		font-size: 18px;
+		line-height: 1;
+	}
+	.map-zoom-reset {
+		height: 32px;
+		padding: 0 8px;
+		font-size: 12px;
+		min-width: 48px;
+		color: #475569;
+	}
+	.map-zoom-btn:hover:not(:disabled), .map-zoom-reset:hover {
+		background: #e2e8f0;
+		color: #0f172a;
+	}
+	.map-zoom-btn:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
 
 	.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 	.room-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; background: #fff; transition: border-color 0.2s, box-shadow 0.2s; }
@@ -81,18 +228,46 @@
 <p style="font-size: 13px; color: #64748b; margin-bottom: 10px;">💡 提示：將滑鼠移至平面圖上的<strong>藍色圓點</strong>可預覽教室資訊，點擊圓點或下方卡片可查看 360° 全景與設備。</p>
 
 <!-- 管院平面圖標示區 -->
-<div class="map-wrapper">
-	<img src="/static/floorplan_{{ current_floor }}.png" alt="管院 {{ current_floor }} 平面圖"
-	     onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>管理學院 {{ current_floor }} 平面配置圖（尚未上傳此樓層底圖）</text></svg>';">
+<div class="map-wrapper" id="space-map-wrapper">
+	<div class="map-viewport" id="map-viewport">
+		<div class="map-canvas" id="map-canvas">
+			<img src="/static/floorplan_{{ current_floor }}.png" alt="管院 {{ current_floor }} 平面圖"
+			     onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22900%22 height=%22420%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f1f5f9%22/><rect x=%2240%22 y=%2240%22 width=%22820%22 height=%22340%22 fill=%22%23ffffff%22 stroke=%22%2394a3b8%22 stroke-width=%223%22/><text x=%22450%22 y=%22215%22 font-size=%2218%22 fill=%22%2364748b%22 text-anchor=%22middle%22>管理學院 {{ current_floor }} 平面配置圖（尚未上傳此樓層底圖）</text></svg>';">
 
-	{% for r in rooms %}
-	<a class="map-dot" href="/space/{{ r.id }}" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;">
-		<div class="map-tooltip">
-			<strong>{{ r.room_code }} {{ r.room_name }}</strong><br>
-			容納 {{ r.capacity }} 人｜點擊查看 360°
+			{% for r in rooms %}
+			<a class="map-dot" href="/space/{{ r.id }}"
+			   style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;"
+			   data-code="{{ r.room_code }}"
+			   data-name="{{ r.room_name }}"
+			   data-floor="{{ r.floor }}"
+			   data-capacity="{{ r.capacity }}"
+			   data-equipment="{{ r.equipment or '無特別註記' }}"
+			   data-description="{{ r.description or '' }}"
+			   data-pano="{{ r.pano_url or '' }}"></a>
+			{% endfor %}
 		</div>
-	</a>
-	{% endfor %}
+	</div>
+
+	<div class="map-hover-card" id="map-hover-card" aria-hidden="true">
+		<img class="map-tooltip-photo" id="hover-photo" src="" alt="" style="display:none;">
+		<div class="map-tooltip-empty" id="hover-empty" style="display:none;">尚無教室照片</div>
+		<div class="map-tooltip-body">
+			<div class="map-tooltip-title">
+				<span id="hover-title"></span>
+				<span class="map-tooltip-floor" id="hover-floor"></span>
+			</div>
+			<div class="map-tooltip-meta" id="hover-capacity"></div>
+			<div class="map-tooltip-meta" id="hover-equipment"></div>
+			<div class="map-tooltip-meta" id="hover-description" style="display:none;"></div>
+			<div class="map-tooltip-hint">點擊查看 360° 全景與詳情</div>
+		</div>
+	</div>
+
+	<div class="map-zoom-controls" aria-label="地圖縮放控制">
+		<button type="button" class="map-zoom-btn" id="zoom-out" title="縮小">−</button>
+		<button type="button" class="map-zoom-reset" id="zoom-reset" title="重設縮放">100%</button>
+		<button type="button" class="map-zoom-btn" id="zoom-in" title="放大">＋</button>
+	</div>
 </div>
 
 <!-- 教室卡片清單 -->
@@ -116,4 +291,218 @@
 	<p>目前 {{ current_floor }} 尚無教室資料。</p>
 	{% endfor %}
 </div>
+
+<script>
+(() => {
+	const viewport = document.getElementById('map-viewport');
+	const canvas = document.getElementById('map-canvas');
+	const zoomInBtn = document.getElementById('zoom-in');
+	const zoomOutBtn = document.getElementById('zoom-out');
+	const zoomResetBtn = document.getElementById('zoom-reset');
+
+	const MIN_ZOOM = 0.5;
+	const MAX_ZOOM = 3.0;
+	const STEP = 0.25;
+
+	let zoom = 1;
+	let panX = 0;
+	let panY = 0;
+	let dragging = false;
+	let didDrag = false;
+	let startX = 0;
+	let startY = 0;
+	let originPanX = 0;
+	let originPanY = 0;
+
+	function clampPan() {
+		if (zoom <= 1) {
+			panX = 0;
+			panY = 0;
+			return;
+		}
+		const maxX = (viewport.clientWidth * (zoom - 1)) / 2;
+		const maxY = (viewport.clientHeight * (zoom - 1)) / 2;
+		panX = Math.max(-maxX, Math.min(maxX, panX));
+		panY = Math.max(-maxY, Math.min(maxY, panY));
+	}
+
+	function render() {
+		clampPan();
+		canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+		canvas.style.setProperty('--inv-zoom', String(zoom > 1 ? 1 / zoom : 1));
+		zoomResetBtn.textContent = Math.round(zoom * 100) + '%';
+		zoomOutBtn.disabled = zoom <= MIN_ZOOM;
+		zoomInBtn.disabled = zoom >= MAX_ZOOM;
+		viewport.classList.toggle('is-zoomed', zoom > 1);
+	}
+
+	function setZoom(nextZoom) {
+		const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 100) / 100));
+		if (clamped === zoom) return;
+		const ratio = clamped / zoom;
+		zoom = clamped;
+		if (zoom > 1) {
+			panX *= ratio;
+			panY *= ratio;
+		}
+		render();
+	}
+
+	zoomInBtn.addEventListener('click', () => setZoom(zoom + STEP));
+	zoomOutBtn.addEventListener('click', () => setZoom(zoom - STEP));
+	zoomResetBtn.addEventListener('click', () => {
+		zoom = 1;
+		panX = 0;
+		panY = 0;
+		render();
+	});
+
+	viewport.addEventListener('pointerdown', (e) => {
+		if (zoom <= 1 || e.button !== 0) return;
+		dragging = true;
+		didDrag = false;
+		startX = e.clientX;
+		startY = e.clientY;
+		originPanX = panX;
+		originPanY = panY;
+		viewport.classList.add('is-dragging');
+		viewport.setPointerCapture(e.pointerId);
+	});
+
+	viewport.addEventListener('pointermove', (e) => {
+		if (!dragging) return;
+		const dx = e.clientX - startX;
+		const dy = e.clientY - startY;
+		if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+			didDrag = true;
+		}
+		panX = originPanX + dx;
+		panY = originPanY + dy;
+		render();
+	});
+
+	function stopDrag(e) {
+		if (!dragging) return;
+		dragging = false;
+		viewport.classList.remove('is-dragging');
+		if (e && viewport.hasPointerCapture(e.pointerId)) {
+			viewport.releasePointerCapture(e.pointerId);
+		}
+	}
+
+	viewport.addEventListener('pointerup', stopDrag);
+	viewport.addEventListener('pointercancel', stopDrag);
+
+	// 拖曳平移後不觸發圓點跳轉
+	canvas.addEventListener('click', (e) => {
+		if (didDrag) {
+			e.preventDefault();
+			e.stopPropagation();
+			didDrag = false;
+		}
+	}, true);
+
+	// 按住 Ctrl + 滾輪縮放
+	viewport.addEventListener('wheel', (e) => {
+		if (!e.ctrlKey) return;
+		e.preventDefault();
+		setZoom(zoom + (e.deltaY < 0 ? STEP : -STEP));
+	}, { passive: false });
+
+	// 動態顯示較大的懸浮照片與資訊卡，並自動避開圓點與地圖邊界
+	const wrapper = document.getElementById('space-map-wrapper');
+	const hoverCard = document.getElementById('map-hover-card');
+	const hoverPhoto = document.getElementById('hover-photo');
+	const hoverEmpty = document.getElementById('hover-empty');
+	const hoverTitle = document.getElementById('hover-title');
+	const hoverFloor = document.getElementById('hover-floor');
+	const hoverCapacity = document.getElementById('hover-capacity');
+	const hoverEquipment = document.getElementById('hover-equipment');
+	const hoverDescription = document.getElementById('hover-description');
+
+	hoverPhoto.addEventListener('error', () => {
+		hoverPhoto.style.display = 'none';
+		hoverEmpty.style.display = 'flex';
+	});
+
+	function hideHoverCard() {
+		hoverCard.classList.remove('is-visible');
+	}
+
+	function showHoverCard(dot) {
+		if (dragging) return;
+		const d = dot.dataset;
+		hoverTitle.textContent = `${d.code} ${d.name}`;
+		hoverFloor.textContent = d.floor;
+		hoverCapacity.textContent = `容納人數：${d.capacity} 人`;
+		hoverEquipment.textContent = `設備：${d.equipment}`;
+
+		if (d.description) {
+			hoverDescription.textContent = d.description;
+			hoverDescription.style.display = '';
+		} else {
+			hoverDescription.style.display = 'none';
+		}
+
+		if (d.pano) {
+			hoverPhoto.alt = `${d.code} ${d.name} 照片`;
+			hoverPhoto.src = d.pano;
+			hoverPhoto.style.display = 'block';
+			hoverEmpty.style.display = 'none';
+		} else {
+			hoverPhoto.style.display = 'none';
+			hoverEmpty.style.display = 'flex';
+		}
+
+		hoverCard.classList.add('is-visible');
+
+		const wr = wrapper.getBoundingClientRect();
+		const dr = dot.getBoundingClientRect();
+		const cardW = hoverCard.offsetWidth;
+		const cardH = hoverCard.offsetHeight;
+		const dotCenterX = dr.left + dr.width / 2 - wr.left;
+		const dotTop = dr.top - wr.top;
+		const dotBottom = dr.bottom - wr.top;
+		const dotLeft = dr.left - wr.left;
+		const dotRight = dr.right - wr.left;
+		const pad = 10;
+		const gap = 12;
+
+		let left = dotCenterX - cardW / 2;
+		let top;
+
+		if (dotTop >= cardH + gap + pad) {
+			top = dotTop - cardH - gap;
+		} else if (wr.height - dotBottom >= cardH + gap + pad) {
+			top = dotBottom + gap;
+		} else {
+			top = (dr.top + dr.height / 2 - wr.top) - cardH / 2;
+			if (wr.width - dotRight >= cardW + gap + pad) {
+				left = dotRight + gap;
+			} else {
+				left = dotLeft - cardW - gap;
+			}
+		}
+
+		left = Math.max(pad, Math.min(wr.width - cardW - pad, left));
+		top = Math.max(pad, Math.min(wr.height - cardH - pad, top));
+		hoverCard.style.left = `${left}px`;
+		hoverCard.style.top = `${top}px`;
+	}
+
+	canvas.querySelectorAll('.map-dot').forEach(dot => {
+		dot.addEventListener('mouseenter', () => showHoverCard(dot));
+		dot.addEventListener('mouseleave', hideHoverCard);
+		dot.addEventListener('focus', () => showHoverCard(dot));
+		dot.addEventListener('blur', hideHoverCard);
+	});
+	viewport.addEventListener('pointerdown', hideHoverCard);
+
+	window.addEventListener('resize', () => {
+		hideHoverCard();
+		render();
+	});
+	render();
+})();
+</script>
 {% endblock %}

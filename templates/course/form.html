@@ -56,8 +56,19 @@
 
 		<div style="display:grid; grid-template-columns:1fr 1fr; gap:16px">
 			<div>
-				<label>教室</label>
-				<input type="text" name="room_code" value="{{ c.room_code or '' if c else '' }}" placeholder="例如：管241">
+				<label>教室（依樓層選擇）</label>
+				<div style="display:grid; grid-template-columns:96px 1fr; gap:8px">
+					<select id="floor-select" aria-label="教室樓層">
+						<option value="">不指定</option>
+						{% for f in floors %}
+						<option value="{{ f }}">{{ f }}</option>
+						{% endfor %}
+					</select>
+					<select id="room-select" name="room_code" aria-label="教室編號">
+						<option value="">— 請先選樓層 —</option>
+					</select>
+				</div>
+				<div id="legacy-room-hint" style="display:none; margin-top:6px; font-size:12px; color:var(--warn);"></div>
 			</div>
 			<div>
 				<label>年級</label>
@@ -73,4 +84,65 @@
 		<button class="btn block" type="submit">{{ '儲存修改' if editing else '新增課程' }}</button>
 	</form>
 </div>
+
+<script>
+(() => {
+	const roomsByFloor = {{ rooms_by_floor | tojson }};
+	const initialRoom = {{ (c.room_code or '') | tojson if c else '""' }};
+	const floorSelect = document.getElementById('floor-select');
+	const roomSelect = document.getElementById('room-select');
+	const legacyHint = document.getElementById('legacy-room-hint');
+
+	function findFloorForRoom(code) {
+		if (!code) return '';
+		for (const [floor, list] of Object.entries(roomsByFloor)) {
+			if (list.some(r => r.room_code === code)) return floor;
+		}
+		return '';
+	}
+
+	function populateRooms(floor, selectedCode = '') {
+		roomSelect.innerHTML = '';
+		if (!floor || !roomsByFloor[floor]) {
+			const opt = document.createElement('option');
+			opt.value = '';
+			opt.textContent = '— 請先選樓層 —';
+			roomSelect.appendChild(opt);
+			roomSelect.required = false;
+			return;
+		}
+
+		const placeholder = document.createElement('option');
+		placeholder.value = '';
+		placeholder.textContent = `— 請選擇 ${floor} 教室 —`;
+		roomSelect.appendChild(placeholder);
+
+		for (const r of roomsByFloor[floor]) {
+			const opt = document.createElement('option');
+			opt.value = r.room_code;
+			opt.textContent = `${r.room_code} ${r.room_name}（${r.capacity}人）`;
+			if (r.room_code === selectedCode) opt.selected = true;
+			roomSelect.appendChild(opt);
+		}
+		roomSelect.required = true;
+	}
+
+	floorSelect.addEventListener('change', () => {
+		legacyHint.style.display = 'none';
+		populateRooms(floorSelect.value);
+	});
+
+	const initialFloor = findFloorForRoom(initialRoom);
+	if (initialFloor) {
+		floorSelect.value = initialFloor;
+		populateRooms(initialFloor, initialRoom);
+	} else {
+		populateRooms('');
+		if (initialRoom) {
+			legacyHint.textContent = `原設定教室「${initialRoom}」不在現有教室清單中，請重新選擇樓層與教室。`;
+			legacyHint.style.display = 'block';
+		}
+	}
+})();
+</script>
 {% endblock %}

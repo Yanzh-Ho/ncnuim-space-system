@@ -30,6 +30,30 @@ templates = Jinja2Templates(directory="templates")
 
 PANO_DIR = "static/pano"
 os.makedirs(PANO_DIR, exist_ok=True)
+ALLOWED_PANO_EXTS = {".png", ".jpg", ".jpeg"}
+ALLOWED_PANO_TYPES = {"image/png", "image/jpeg"}
+
+
+def savePanoUpload(pano_file: UploadFile, room_code: str, fallback_url: str):
+    """驗證並儲存 360° 全景照片（僅限 PNG / JPG），若資料夾內已有同名圖片則直接沿用。"""
+    if not (pano_file and pano_file.filename):
+        return fallback_url, None
+
+    orig_name = os.path.basename(pano_file.filename)
+    ext = os.path.splitext(orig_name)[1].lower()
+    content_type = (pano_file.content_type or "").lower()
+    if ext not in ALLOWED_PANO_EXTS or (content_type and content_type not in ALLOWED_PANO_TYPES):
+        return fallback_url, "僅允許上傳 PNG 或 JPG（JPEG）格式的照片檔"
+
+    existing_path = os.path.join(PANO_DIR, orig_name)
+    if os.path.exists(existing_path):
+        return f"/static/pano/{orig_name}", None
+
+    filename = f"{room_code}{ext}"
+    filepath = os.path.join(PANO_DIR, filename)
+    with open(filepath, "wb") as buffer:
+        shutil.copyfileobj(pano_file.file, buffer)
+    return f"/static/pano/{filename}", None
 
 
 # ============================================================
@@ -419,26 +443,20 @@ async def createRoom(
             status_code=400
         )
 
-    # 處理 360 全景照片（若資料夾內已有同名圖片則直接沿用，不重複複製）
+    # 處理 360 全景照片（僅限 PNG / JPG；若資料夾內已有同名圖片則直接沿用，不重複複製）
 
-    final_pano = pano_url
-
-    if pano_file and pano_file.filename:
-
-        orig_name = os.path.basename(pano_file.filename)
-        existing_path = os.path.join(PANO_DIR, orig_name)
-
-        if os.path.exists(existing_path):
-            final_pano = f"/static/pano/{orig_name}"
-        else:
-            ext = os.path.splitext(orig_name)[1]
-            filename = f"{room_code}{ext}"
-            filepath = os.path.join(PANO_DIR, filename)
-
-            with open(filepath, "wb") as buffer:
-                shutil.copyfileobj(pano_file.file, buffer)
-
-            final_pano = f"/static/pano/{filename}"
+    final_pano, pano_err = savePanoUpload(pano_file, room_code, pano_url)
+    if pano_err:
+        return templates.TemplateResponse(
+            name="space/form.html",
+            request=request,
+            context={
+                "user": user,
+                "room": None,
+                "msg": pano_err
+            },
+            status_code=400
+        )
 
     # 寫入 rooms 資料表
 
@@ -543,26 +561,32 @@ async def editRoom(
     user=Depends(chkLogin("admin"))
 ):
 
-    # 處理新的 360 全景照片（若資料夾內已有同名圖片則直接沿用，不重複複製）
+    # 處理新的 360 全景照片（僅限 PNG / JPG；若資料夾內已有同名圖片則直接沿用，不重複複製）
 
-    final_pano = pano_url
-
-    if pano_file and pano_file.filename:
-
-        orig_name = os.path.basename(pano_file.filename)
-        existing_path = os.path.join(PANO_DIR, orig_name)
-
-        if os.path.exists(existing_path):
-            final_pano = f"/static/pano/{orig_name}"
-        else:
-            ext = os.path.splitext(orig_name)[1]
-            filename = f"{room_code}{ext}"
-            filepath = os.path.join(PANO_DIR, filename)
-
-            with open(filepath, "wb") as buffer:
-                shutil.copyfileobj(pano_file.file, buffer)
-
-            final_pano = f"/static/pano/{filename}"
+    final_pano, pano_err = savePanoUpload(pano_file, room_code, pano_url)
+    if pano_err:
+        form_room = {
+            "id": room_id,
+            "room_code": room_code,
+            "room_name": room_name,
+            "floor": floor,
+            "capacity": capacity,
+            "equipment": equipment,
+            "description": description,
+            "pano_url": pano_url,
+            "map_x": map_x,
+            "map_y": map_y,
+        }
+        return templates.TemplateResponse(
+            name="space/form.html",
+            request=request,
+            context={
+                "user": user,
+                "room": form_room,
+                "msg": pano_err
+            },
+            status_code=400
+        )
 
     # 更新教室資料
 
