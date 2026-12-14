@@ -419,30 +419,26 @@ async def createRoom(
             status_code=400
         )
 
-    # 處理 360 全景照片
+    # 處理 360 全景照片（若資料夾內已有同名圖片則直接沿用，不重複複製）
 
     final_pano = pano_url
 
     if pano_file and pano_file.filename:
 
-        ext = os.path.splitext(
-            os.path.basename(pano_file.filename)
-        )[1]
+        orig_name = os.path.basename(pano_file.filename)
+        existing_path = os.path.join(PANO_DIR, orig_name)
 
-        filename = f"{room_code}{ext}"
+        if os.path.exists(existing_path):
+            final_pano = f"/static/pano/{orig_name}"
+        else:
+            ext = os.path.splitext(orig_name)[1]
+            filename = f"{room_code}{ext}"
+            filepath = os.path.join(PANO_DIR, filename)
 
-        filepath = os.path.join(
-            PANO_DIR,
-            filename
-        )
+            with open(filepath, "wb") as buffer:
+                shutil.copyfileobj(pano_file.file, buffer)
 
-        with open(filepath, "wb") as buffer:
-            shutil.copyfileobj(
-                pano_file.file,
-                buffer
-            )
-
-        final_pano = f"/static/pano/{filename}"
+            final_pano = f"/static/pano/{filename}"
 
     # 寫入 rooms 資料表
 
@@ -547,30 +543,26 @@ async def editRoom(
     user=Depends(chkLogin("admin"))
 ):
 
-    # 處理新的 360 全景照片
+    # 處理新的 360 全景照片（若資料夾內已有同名圖片則直接沿用，不重複複製）
 
     final_pano = pano_url
 
     if pano_file and pano_file.filename:
 
-        ext = os.path.splitext(
-            os.path.basename(pano_file.filename)
-        )[1]
+        orig_name = os.path.basename(pano_file.filename)
+        existing_path = os.path.join(PANO_DIR, orig_name)
 
-        filename = f"{room_code}{ext}"
+        if os.path.exists(existing_path):
+            final_pano = f"/static/pano/{orig_name}"
+        else:
+            ext = os.path.splitext(orig_name)[1]
+            filename = f"{room_code}{ext}"
+            filepath = os.path.join(PANO_DIR, filename)
 
-        filepath = os.path.join(
-            PANO_DIR,
-            filename
-        )
+            with open(filepath, "wb") as buffer:
+                shutil.copyfileobj(pano_file.file, buffer)
 
-        with open(filepath, "wb") as buffer:
-            shutil.copyfileobj(
-                pano_file.file,
-                buffer
-            )
-
-        final_pano = f"/static/pano/{filename}"
+            final_pano = f"/static/pano/{filename}"
 
     # 更新教室資料
 
