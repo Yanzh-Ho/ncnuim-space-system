@@ -88,7 +88,7 @@
 <script>
 (() => {
 	const roomsByFloor = {{ rooms_by_floor | tojson }};
-	const initialRoom = {{ (c.room_code or '') | tojson if c else '""' }};
+	const initialRoom = {{ (c.room_code if c and c.room_code else '') | tojson }};
 	const floorSelect = document.getElementById('floor-select');
 	const roomSelect = document.getElementById('room-select');
 	const legacyHint = document.getElementById('legacy-room-hint');
