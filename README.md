@@ -9,7 +9,7 @@
 
 | 組員 | 負責模組 | 主要負責內容 | 相關程式與資料表 |
 | :--- | :--- | :--- | :--- |
-| **何彥緻 (`Yanzh-Ho`)** | 系統核心架構、<br>共用帳號管理、<br>課程排課模組 | • FastAPI 主程式、Session 權限驗證與資料庫連線池建置<br>• 共用登入／註冊／登出與管理員帳號審核機制<br>• 匯入 115-1 資管系全系課表（含 `t01`～`t13` 教師課程）<br>• 條列式／週課表一鍵切換、拖曳調課、自動衝堂檢查<br>• 依樓層連動選擇現有教室、課程清單篩選與 Excel (CSV) 匯出 | `main.py`、`auth.py`、`db.py`<br>`routes/account.py`<br>`routes/course.py`<br>`templates/account/*`、`templates/course/*`<br>`sql/00_core.sql`、`sql/30_course.sql` |
+| **何彥緻 Yanzh-Ho** | 系統核心架構、<br>共用帳號管理、<br>課程排課模組 | • FastAPI 主程式、Session 權限驗證與資料庫連線池建置<br>• 共用登入／註冊／登出與管理員帳號審核機制<br>• 匯入 115-1 資管系全系課表（含 `t01`～`t13` 教師課程）<br>• 條列式／週課表一鍵切換、拖曳調課、自動衝堂檢查<br>• 依樓層連動選擇現有教室、課程清單篩選與 Excel (CSV) 匯出 | `main.py`、`auth.py`、`db.py`<br>`routes/account.py`<br>`routes/course.py`<br>`templates/account/*`、`templates/course/*`<br>`sql/00_core.sql`、`sql/30_course.sql` |
 | **蔡承軒littleApple0228** | 空間查詢與導覽模組 | • 管理學院 `B1`～`4F` 各樓層空間資料建置與平面圖定位<br>• 空間平面圖右下角放大／縮小與拖曳平移互動功能<br>• 地圖圓點滑鼠懸浮預覽視窗（顯示教室照片、人數、設備與介紹）<br>• Pannellum 360° 全景導覽與教室每週固定課表整合<br>• 管理員新增／編輯／刪除教室（平面圖點擊座標、限制 PNG／JPG 上傳） | `routes/space.py`<br>`templates/space/list.html`<br>`templates/space/detail.html`<br>`templates/space/form.html`<br>`sql/01_space.sql`、`static/floorplan_*.png` |
 | **謝宇臻YuJhen Hsieh** | 預約與物品借用模組 | • 可預約空間清單與教室週行事曆視覺化（早 8 至晚 9）<br>• 串接排課課表顯示「上課中」時段並於送出時檢查衝堂<br>• 空間預約申請與可借用物品勾選、個人預約與借用紀錄查詢<br>• 管理員四狀態審核分頁（審核中／已通過未歸還／已通過已歸還／未通過）<br>• 預約核准／填寫原因退回、教室鑰匙與借用器材領出／歸還備註管理 | `routes/booking.py`<br>`routes/admin_booking.py`<br>`templates/space.html`、`templates/space_calendar.html`<br>`templates/booking_form.html`、`templates/booking_history.html`<br>`templates/admin_booking.html`、`sql/02_booking.sql` |
 
